@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 import math
+from numbers import Integral, Real
 from pathlib import Path
 from typing import TYPE_CHECKING, Callable, Mapping
 
@@ -135,12 +136,29 @@ def ejecutar_simulacion_real(params: Parametros) -> ResultadoSimulacion:
         historial_alpha2,
         p0=p0,
         vector_v=vector_v,
+        label_alpha1=f"alpha={params.alpha_1}",
+        label_alpha2=f"alpha={params.alpha_2}",
     )
     return ResultadoSimulacion(resultados=resultados, figuras=figuras)
 
 
 ResultadoEjecutor = Callable[[Parametros], ResultadoSimulacion]
 Exportador = Callable[["Figure", Path], Path]
+
+
+def _formatear_resultado(dato: object) -> str:
+    if dato is None:
+        return "—"
+    if isinstance(dato, (tuple, list)):
+        return f"({', '.join(_formatear_resultado(valor) for valor in dato)})"
+    if not isinstance(dato, Real) or isinstance(dato, Integral):
+        return str(dato)
+    if dato == 0:
+        return "0"
+    if math.isfinite(dato) and (abs(dato) < 1e-6 or abs(dato) >= 1e9):
+        mantisa, exponente = f"{dato:.6e}".split("e")
+        return f"{mantisa.rstrip('0').rstrip('.')}e{int(exponente)}"
+    return f"{dato:.6f}".rstrip("0").rstrip(".")
 
 
 class InterfazGreenCloud:
@@ -170,9 +188,9 @@ class InterfazGreenCloud:
         ("motivo_terminacion", "Motivo de terminación"),
     )
     PESTANAS = (
-        ("superficie", "Superficie 3D y Trayectoria"),
-        ("curvas", "Curvas de Nivel y Campo Gradiente"),
-        ("convergencia", "Convergencia (alpha1 vs alpha2)"),
+        ("superficie", "Superficie 3D"),
+        ("curvas", "Curvas de nivel"),
+        ("convergencia", "Convergencia"),
     )
     NOMBRES_EXPORTACION = {
         "superficie": "superficie_3d.png",
@@ -194,6 +212,8 @@ class InterfazGreenCloud:
         self.metricas: dict[str, tk.StringVar] = {}
         self.marcos_figura: dict[str, ttk.Frame] = {}
         self.figuras: dict[str, Figure] = {}
+        self._tamanos_figura: dict[str, tuple[float, float]] = {}
+        self._rect_superficie: tuple[float, float, float, float] | None = None
         self.estado = tk.StringVar(raiz, value="Listo para configurar la simulación.")
         self.estado_ambiental = tk.StringVar(raiz, value="Estado Operativo Normal")
         self._suspender_invalidacion = False
@@ -285,89 +305,74 @@ class InterfazGreenCloud:
         cuerpo.grid(row=1, column=0, sticky="nsew")
         cuerpo.rowconfigure(0, weight=1)
         cuerpo.columnconfigure(1, weight=1)
-        configuracion = ttk.Frame(cuerpo, style="Sidebar.TFrame", width=330, padding=16)
+        configuracion = ttk.Frame(cuerpo, style="Sidebar.TFrame", padding=16)
         configuracion.grid(row=0, column=0, sticky="nsew")
-        configuracion.grid_propagate(False)
         presentacion = ttk.Frame(cuerpo, style="Principal.TFrame", padding=(22, 12, 22, 10))
         presentacion.grid(row=0, column=1, sticky="nsew")
-        self._panel_configuracion(configuracion, tk, ttk)
-        presentacion.rowconfigure(0, weight=1)
-        presentacion.columnconfigure(0, weight=1)
-        lienzo_principal = tk.Canvas(
-            presentacion, background="#f3f6f4", highlightthickness=0
-        )
-        barra_principal = ttk.Scrollbar(
-            presentacion, orient="vertical", command=lienzo_principal.yview
-        )
-        lienzo_principal.configure(yscrollcommand=barra_principal.set)
-        lienzo_principal.grid(row=0, column=0, sticky="nsew")
-        barra_principal.grid(row=0, column=1, sticky="ns")
-        contenido_presentacion = ttk.Frame(lienzo_principal, style="Principal.TFrame")
-        ventana_presentacion = lienzo_principal.create_window(
-            (0, 0), window=contenido_presentacion, anchor="nw"
-        )
-        contenido_presentacion.bind(
-            "<Configure>",
-            lambda _event: lienzo_principal.configure(
-                scrollregion=lienzo_principal.bbox("all")
-            ),
-        )
-        lienzo_principal.bind(
-            "<Configure>",
-            lambda event: lienzo_principal.itemconfigure(
-                ventana_presentacion, width=event.width
-            ),
-        )
-        lienzo_principal.bind(
-            "<MouseWheel>",
-            lambda event: lienzo_principal.yview_scroll(
-                -1 if event.delta > 0 else 1, "units"
-            ),
-        )
-        lienzo_principal.bind(
-            "<Button-4>", lambda _event: lienzo_principal.yview_scroll(-1, "units")
-        )
-        lienzo_principal.bind(
-            "<Button-5>", lambda _event: lienzo_principal.yview_scroll(1, "units")
-        )
-        self.canvas_panel_principal = lienzo_principal
-        self.contenido_panel_principal = contenido_presentacion
-        self._panel_presentacion(contenido_presentacion, tk, ttk)
+        self.canvas_parametros = self._panel_configuracion(configuracion, tk, ttk)
+        self._panel_presentacion(presentacion, tk, ttk)
+        for evento in ("<MouseWheel>", "<Button-4>", "<Button-5>"):
+            raiz.bind(evento, self._desplazar_con_rueda, add="+")
         ttk.Label(raiz, textvariable=self.estado, style="Estado.TLabel", anchor="w").grid(
             row=2, column=0, sticky="ew")
 
-    def _panel_configuracion(self, padre, tk, ttk) -> None:
-        padre.rowconfigure(2, weight=1)
+    def _zona_desplazable(self, padre, fila, tk, ttk, *, fondo, estilo):
+        padre.rowconfigure(fila, weight=1)
+        lienzo = tk.Canvas(padre, background=fondo, highlightthickness=0, width=1, height=1)
+        barra = ttk.Scrollbar(padre, orient="vertical", command=lienzo.yview)
+        lienzo.configure(yscrollcommand=barra.set)
+        lienzo.grid(row=fila, column=0, sticky="nsew")
+        barra.grid(row=fila, column=1, sticky="ns")
+        interior = ttk.Frame(lienzo, style=estilo)
+        ventana = lienzo.create_window((0, 0), window=interior, anchor="nw")
+        interior.bind("<Configure>", lambda _e: lienzo.configure(scrollregion=lienzo.bbox(ventana)))
+        lienzo.bind("<Configure>", lambda e: lienzo.itemconfigure(ventana, width=e.width))
+        return lienzo, interior
+
+    def _desplazar_con_rueda(self, evento) -> None:
+        widget = self.raiz.winfo_containing(evento.x_root, evento.y_root)
+        while widget is not None:
+            if widget in (self.canvas_parametros, self.canvas_panel_principal):
+                if evento.num in (4, 5):
+                    pasos = -1 if evento.num == 4 else 1
+                elif evento.delta:
+                    pasos = -int(evento.delta / 120) or (-1 if evento.delta > 0 else 1)
+                else:
+                    return
+                widget.yview_scroll(pasos, "units")
+                return
+            widget = widget.master
+
+    def _panel_configuracion(self, padre, tk, ttk):
         padre.columnconfigure(0, weight=1)
         ttk.Label(padre, text="Parámetros", style="SidebarTitulo.TLabel").grid(
-            row=0, column=0, sticky="w")
+            row=0, column=0, columnspan=2, sticky="w")
         ttk.Label(
             padre,
             text="Define el punto de partida y el método de optimización.",
             style="SidebarAyuda.TLabel",
             wraplength=275,
-        ).grid(row=1, column=0, sticky="w", pady=(3, 12))
-        lienzo = tk.Canvas(padre, background="#153a30", highlightthickness=0)
-        barra = ttk.Scrollbar(padre, orient="vertical", command=lienzo.yview)
-        lienzo.configure(yscrollcommand=barra.set)
-        lienzo.grid(row=2, column=0, sticky="nsew")
-        barra.grid(row=2, column=1, sticky="ns")
-        interior = ttk.Frame(lienzo, style="Sidebar.TFrame")
-        ventana = lienzo.create_window((0, 0), window=interior, anchor="nw")
-        interior.bind("<Configure>", lambda _e: lienzo.configure(scrollregion=lienzo.bbox("all")))
-        lienzo.bind("<Configure>", lambda e: lienzo.itemconfigure(ventana, width=e.width))
+        ).grid(row=1, column=0, columnspan=2, sticky="w", pady=(3, 12))
+        lienzo, interior = self._zona_desplazable(
+            padre, 2, tk, ttk, fondo="#153a30", estilo="Sidebar.TFrame"
+        )
+        ancho_etiqueta = self.raiz.winfo_pixels("1.25i")
         for indice, (titulo, campos) in enumerate(self.GRUPOS):
             grupo = ttk.LabelFrame(interior, text=titulo, style="Sidebar.TLabelframe",
                                    padding=(10, 7))
             grupo.grid(row=indice, column=0, sticky="ew", padx=(0, 5), pady=(0, 9))
             grupo.columnconfigure(1, weight=1)
             for fila, (nombre, etiqueta) in enumerate(campos):
-                ttk.Label(grupo, text=etiqueta, style="Sidebar.TLabel").grid(
+                ttk.Label(grupo, text=etiqueta, style="Sidebar.TLabel",
+                          wraplength=ancho_etiqueta).grid(
                     row=fila, column=0, sticky="w", pady=4)
-                ttk.Entry(grupo, textvariable=self.variables[nombre], width=11,
-                          style="Sidebar.TEntry", takefocus=True).grid(
-                    row=fila, column=1, sticky="ew", padx=(8, 0), pady=3)
+                entrada = ttk.Entry(grupo, textvariable=self.variables[nombre], width=12,
+                                    style="Sidebar.TEntry", takefocus=True)
+                entrada.grid(row=fila, column=1, sticky="ew", padx=(8, 0), pady=3)
+                entrada.bind("<FocusIn>", lambda e: self._revelar_entrada(lienzo, e.widget))
         interior.columnconfigure(0, weight=1)
+        interior.bind("<Configure>",
+                      lambda _e: lienzo.configure(width=interior.winfo_reqwidth()), add="+")
         botones = ttk.Frame(padre, style="Sidebar.TFrame")
         botones.grid(row=3, column=0, columnspan=2, sticky="ew", pady=(12, 0))
         botones.columnconfigure((0, 1), weight=1)
@@ -383,64 +388,90 @@ class InterfazGreenCloud:
         self.boton_exportar.state(["disabled"])
         ttk.Button(botones, text="Salir", command=self.cerrar).grid(
             row=2, column=1, sticky="ew", padx=(4, 0), pady=4)
+        return lienzo
+
+    @staticmethod
+    def _revelar_entrada(lienzo, entrada) -> None:
+        y = entrada.winfo_rooty() - lienzo.winfo_rooty()
+        final = y + entrada.winfo_height()
+        visible = lienzo.winfo_height()
+        if y < 0 or final > visible:
+            desplazamiento = y if y < 0 else final - visible
+            lienzo.yview_moveto((lienzo.canvasy(0) + desplazamiento) / lienzo.bbox("all")[3])
 
     def _panel_presentacion(self, padre, tk, ttk) -> None:
-        index_detalle = 4
-        index_graficas = 5
-        padre.rowconfigure(index_detalle, weight=0, minsize=140)
-        padre.rowconfigure(index_graficas, weight=1)
         padre.columnconfigure(0, weight=1)
         ttk.Label(padre, text="Panel de análisis", style="Seccion.TLabel").grid(
-            row=0, column=0, sticky="w")
+            row=0, column=0, columnspan=2, sticky="w")
         ttk.Label(
             padre,
             text="Explora el comportamiento del modelo y el avance de la optimización.",
             style="Descripcion.TLabel",
-        ).grid(row=1, column=0, sticky="w", pady=(0, 12))
+        ).grid(row=1, column=0, columnspan=2, sticky="w", pady=(0, 8))
         self.etiqueta_estado_ambiental = ttk.Label(
             padre,
             textvariable=self.estado_ambiental,
             style="AlertaNormal.TLabel",
             anchor="w",
         )
-        self.etiqueta_estado_ambiental.grid(row=2, column=0, sticky="ew", pady=(0, 12))
+        self.etiqueta_estado_ambiental.grid(
+            row=2, column=0, columnspan=2, sticky="ew", pady=(0, 10)
+        )
+        self.canvas_panel_principal, contenido = self._zona_desplazable(
+            padre, 3, tk, ttk, fondo="#f3f6f4", estilo="Principal.TFrame"
+        )
+        self.contenido_panel_principal = contenido
+        contenido.columnconfigure(0, weight=1)
 
-        tarjetas = ttk.Frame(padre, style="Principal.TFrame")
-        tarjetas.grid(row=3, column=0, sticky="ew", pady=(0, 12))
+        tarjetas = ttk.Frame(contenido, style="Principal.TFrame")
+        tarjetas.grid(row=0, column=0, sticky="ew", pady=(0, 10))
         for columna, (clave, titulo) in enumerate((
             ("costo_minimo", "COSTO FINAL"),
             ("iteraciones", "ITERACIONES USADAS"),
             ("convergencia", "CONVERGENCIA"),
         )):
             tarjetas.columnconfigure(columna, weight=1, uniform="metricas")
-            tarjeta = ttk.Frame(tarjetas, style="Tarjeta.TFrame", padding=(14, 11))
+            tarjeta = ttk.Frame(tarjetas, style="Tarjeta.TFrame", padding=(12, 7))
             tarjeta.grid(row=0, column=columna, sticky="ew", padx=(0 if columna == 0 else 8, 0))
             ttk.Label(tarjeta, text=titulo, style="TarjetaTitulo.TLabel").pack(anchor="w")
             variable = tk.StringVar(self.raiz, value="—")
             self.metricas[clave] = variable
-            ttk.Label(tarjeta, textvariable=variable, style="TarjetaValor.TLabel").pack(
-                anchor="w", pady=(5, 0))
+            valor = ttk.Label(tarjeta, textvariable=variable, style="TarjetaValor.TLabel")
+            valor.pack(fill="x", pady=(3, 0))
+            valor.bind("<Configure>", lambda e: e.widget.configure(wraplength=e.width))
 
         resultados = ttk.LabelFrame(
-            padre, text="Detalle de resultados", style="Resultados.TLabelframe", padding=10
+            contenido, text="Detalle de resultados", style="Resultados.TLabelframe", padding=8
         )
-        resultados.grid(row=index_detalle, column=0, sticky="ew")
+        resultados.grid(row=1, column=0, sticky="ew")
         self.frame_detalle = resultados
-        for columna in (0, 2, 4, 6):
-            resultados.columnconfigure(columna, weight=1)
-        for indice, (clave, etiqueta) in enumerate(self.RESULTADOS):
-            fila, bloque = divmod(indice, 4)
-            columna = bloque * 2
-            ttk.Label(resultados, text=etiqueta, style="ResultadoNombre.TLabel",
-                      wraplength=145).grid(
-                row=fila, column=columna, sticky="w", padx=(0, 4), pady=2)
+        celdas = []
+        for clave, etiqueta in self.RESULTADOS:
+            celda = ttk.Frame(resultados, style="Principal.TFrame")
+            celdas.append(celda)
+            nombre = ttk.Label(celda, text=etiqueta, style="ResultadoNombre.TLabel")
+            nombre.pack(fill="x")
             variable = tk.StringVar(self.raiz, value="—")
             self.valores_resultado[clave] = variable
-            ttk.Label(resultados, textvariable=variable, style="ResultadoValor.TLabel",
-                      wraplength=135).grid(
-                row=fila, column=columna + 1, sticky="w", padx=(0, 6), pady=2)
-        pestanas = ttk.Notebook(padre)
-        pestanas.grid(row=index_graficas, column=0, sticky="nsew", pady=(14, 0))
+            valor = ttk.Label(celda, textvariable=variable, style="ResultadoValor.TLabel")
+            valor.pack(fill="x")
+            for etiqueta_celda in (nombre, valor):
+                etiqueta_celda.bind("<Configure>", lambda e: e.widget.configure(wraplength=e.width))
+
+        def distribuir_resultados(ancho):
+            columnas = 4 if ancho >= self.raiz.winfo_pixels("6.25i") else 3
+            filas = math.ceil(len(celdas) / columnas)
+            resultados.columnconfigure(tuple(range(columnas)), weight=1, uniform="resultados")
+            if columnas == 3:
+                resultados.columnconfigure(3, weight=0, uniform="")
+            for indice, celda in enumerate(celdas):
+                columna, fila = divmod(indice, filas)
+                celda.grid(row=fila, column=columna, sticky="new", padx=5, pady=2)
+
+        distribuir_resultados(0)
+        resultados.bind("<Configure>", lambda e: distribuir_resultados(e.width))
+        pestanas = ttk.Notebook(contenido, width=1, height=1)
+        pestanas.grid(row=2, column=0, sticky="ew", pady=(10, 0))
         for clave, titulo in self.PESTANAS:
             marco = ttk.Frame(pestanas, padding=10, style="Fondo.TFrame")
             marco.rowconfigure(0, weight=1)
@@ -450,6 +481,18 @@ class InterfazGreenCloud:
                       anchor="center", style="Descripcion.TLabel").grid(
                 row=0, column=0, sticky="nsew")
             self.marcos_figura[clave] = marco
+
+        def ajustar_altura_graficas(_evento):
+            # La petición del Notebook se mantiene independiente de los lienzos TkAgg.
+            alto_borde = pestanas.winfo_reqheight() - int(pestanas.cget("height"))
+            alto_disponible = self.canvas_panel_principal.winfo_height() - alto_borde
+            alto_preferido = max(self.raiz.winfo_pixels("3.35i"), alto_disponible - pestanas.winfo_y())
+            alto = max(self.raiz.winfo_pixels("2.5i"), min(alto_preferido, alto_disponible))
+            if alto != int(pestanas.cget("height")):
+                pestanas.configure(height=alto)
+
+        self.canvas_panel_principal.bind("<Configure>", ajustar_altura_graficas, add="+")
+        pestanas.bind("<Configure>", ajustar_altura_graficas)
 
     def restablecer(self) -> None:
         self._suspender_invalidacion = True
@@ -504,8 +547,8 @@ class InterfazGreenCloud:
 
             for figura in self.figuras.values():
                 plt.close(figura)
-            plt.close("all")
         self.figuras.clear()
+        self._tamanos_figura.clear()
         for marco in self.marcos_figura.values():
             ttk.Label(
                 marco,
@@ -543,6 +586,7 @@ class InterfazGreenCloud:
             self.mostrar_resultados(resultado.resultados)
             for clave, figura in resultado.figuras.items():
                 self.mostrar_figura(clave, figura)
+            self.canvas_panel_principal.yview_moveto(0)
         except Exception as error:
             self.mostrar_resultados({})
             self._limpiar_figuras()
@@ -556,16 +600,9 @@ class InterfazGreenCloud:
     def mostrar_resultados(self, resultados: Mapping[str, object]) -> None:
         """Muestra únicamente datos recibidos de una ejecución real."""
         for clave, variable in self.valores_resultado.items():
-            dato = resultados.get(clave)
-            variable.set("—" if dato is None else str(dato))
-        self.metricas["costo_minimo"].set(
-            "—" if resultados.get("costo_minimo") is None
-            else str(resultados["costo_minimo"])
-        )
-        self.metricas["iteraciones"].set(
-            "—" if resultados.get("iteraciones") is None
-            else str(resultados["iteraciones"])
-        )
+            variable.set(_formatear_resultado(resultados.get(clave)))
+        for clave in ("costo_minimo", "iteraciones"):
+            self.metricas[clave].set(self.valores_resultado[clave].get())
         convergio = resultados.get("convergio")
         if isinstance(convergio, bool):
             etiqueta_convergencia = "Sí" if convergio else "No"
@@ -601,6 +638,7 @@ class InterfazGreenCloud:
         """Incrusta una figura existente, reemplazando el lienzo anterior."""
         from matplotlib.figure import Figure as FigureReal
         from matplotlib.backends.backend_tkagg import FigureCanvasTkAgg, NavigationToolbar2Tk
+        from matplotlib.layout_engine import PlaceHolderLayoutEngine, TightLayoutEngine
         from matplotlib import pyplot as plt
 
         if pestana not in self.marcos_figura:
@@ -611,16 +649,43 @@ class InterfazGreenCloud:
         anterior = self.figuras.get(pestana)
         for hijo in marco.winfo_children():
             hijo.destroy()
-        if anterior is not None and anterior is not figura:
-            plt.close(anterior)
-        plt.close("all")
+        if anterior is not figura:
+            self._tamanos_figura[pestana] = tuple(figura.get_size_inches())
+        plt.close(figura)
+        distribucion = figura.get_layout_engine()
+        if (distribucion is None or isinstance(distribucion, PlaceHolderLayoutEngine)) and all(
+            eje.get_axes_locator() is None for eje in figura.axes
+        ):
+            figura.set_layout_engine("tight")
+            distribucion = figura.get_layout_engine()
         lienzo = FigureCanvasTkAgg(figura, master=marco)
-        lienzo.get_tk_widget().pack(anchor="center", padx=5, pady=5)
-        lienzo.draw()
+        widget = lienzo.get_tk_widget()
+        widget.grid(row=0, column=0, sticky="nsew")
+
+        def sincronizar_dpi(evento):
+            # TkAgg actualiza el DPI al mostrar la pestaña, aunque grid no cambie el tamaño.
+            ancho, alto = evento.widget.winfo_width(), evento.widget.winfo_height()
+            evento.widget.event_generate("<Configure>", width=ancho, height=alto)
+
+        widget.bind("<Map>", sincronizar_dpi, add="+")
+        if (pestana == "superficie" and figura.axes and figura.axes[0].name == "3d"
+                and isinstance(distribucion, TightLayoutEngine)):
+            if anterior is not figura:
+                self._rect_superficie = distribucion.get()["rect"]
+
+            def ajustar_superficie(evento):
+                # Centra la superficie y su barra de color, reservando espacio para los ejes.
+                margen = max(0, (1 - 1.4 * evento.height / evento.width) / 2)
+                distribucion.set(rect=(margen, 0.04, 1 - margen, 1))
+
+            widget.bind("<Configure>", ajustar_superficie, add="+")
+        elif pestana == "superficie":
+            self._rect_superficie = None
         if barra:
             herramientas = NavigationToolbar2Tk(lienzo, marco, pack_toolbar=False)
             herramientas.update()
-            herramientas.pack(fill="x")
+            herramientas.grid(row=1, column=0, sticky="ew")
+        lienzo.draw_idle()
         self.figuras[pestana] = figura
         self.boton_exportar.state(["!disabled"])
 
@@ -629,7 +694,19 @@ class InterfazGreenCloud:
             self.estado.set("Exportación pendiente: no hay figuras disponibles.")
             return
         destino = Path(__file__).resolve().parent / "latex" / "figuras"
+        tamanos_pantalla = {
+            clave: figura.get_size_inches() for clave, figura in self.figuras.items()
+        }
+        superficie = self.figuras.get("superficie")
+        distribucion = superficie.get_layout_engine() if superficie is not None else None
+        rect_pantalla = None
         try:
+            # TkAgg cambia el tamaño físico al ajustar el lienzo a la ventana.
+            for clave, figura in self.figuras.items():
+                figura.set_size_inches(self._tamanos_figura[clave], forward=False)
+            if distribucion is not None and self._rect_superficie is not None:
+                rect_pantalla = distribucion.get()["rect"]
+                distribucion.set(rect=self._rect_superficie)
             if self.exportador is None:
                 from graficas import exportar_todas_figuras
 
@@ -648,6 +725,12 @@ class InterfazGreenCloud:
 
             messagebox.showerror("Error de exportación", str(error), parent=self.raiz)
             return
+        finally:
+            if rect_pantalla is not None:
+                distribucion.set(rect=rect_pantalla)
+            for clave, figura in self.figuras.items():
+                figura.set_size_inches(tamanos_pantalla[clave], forward=False)
+                figura.canvas.draw_idle()
         self.estado.set(f"Gráficas exportadas a {destino} (300 dpi).")
 
 

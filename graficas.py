@@ -9,6 +9,10 @@ from typing import TypeAlias
 import matplotlib.pyplot as plt
 import numpy as np
 from matplotlib.figure import Figure
+from matplotlib.ticker import MaxNLocator
+from matplotlib.transforms import offset_copy
+from mpl_toolkits.axes_grid1 import Divider, Size
+from mpl_toolkits.mplot3d.proj3d import proj_transform
 
 from calculo_vectorial import direccion_tangente, gradiente_numerico, normalizar_vector
 
@@ -93,6 +97,56 @@ def _punto_inicial(
     return None
 
 
+def _ejes_con_barra(figura: Figure, *, proyeccion: str | None = None):
+    """Centra el dibujo y su barra sin estirar el área de datos al redimensionar."""
+    es_superficie = proyeccion == "3d"
+    # Divider reserva los márgenes en pulgadas y da el mismo tamaño a ambos ejes.
+    divisor = Divider(
+        figura, (0, 0, 1, 1),
+        horizontal=[
+            Size.Fixed(0.64), Size.Scaled(1), Size.Fixed(0.95 if es_superficie else 0.16),
+            Size.Fixed(0.13), Size.Fixed(1.10 if es_superficie else 2.33),
+        ],
+        vertical=[
+            Size.Fixed(0.63 if es_superficie else 0.52),
+            Size.Scaled(0.10), Size.Scaled(0.60), Size.Scaled(0.30),
+            Size.Fixed(0.45),
+        ],
+        aspect=True, anchor="C",
+    )
+    eje = figura.add_axes(divisor.get_position(), projection=proyeccion,
+                         axes_locator=divisor.new_locator(nx=1, ny=1, ny1=4))
+    barra = figura.add_axes(
+        divisor.get_position(),
+        axes_locator=divisor.new_locator(
+            nx=3, ny=2 if es_superficie else 1, ny1=3 if es_superficie else 4
+        ),
+    )
+    return eje, barra
+
+
+class _LocalizadorCosto3D(MaxNLocator):
+    """Evita apilar marcas del costo cuando Z se acorta en la proyección."""
+
+    def __call__(self):
+        eje = self.axis.axes
+        inferior, superior = eje.get_zlim()
+        x, y, _ = proj_transform(
+            np.full(2, np.mean(eje.get_xlim())), np.full(2, np.mean(eje.get_ylim())),
+            np.array([inferior, superior]), eje.get_proj(),
+        )
+        posiciones = eje.transData.transform(np.column_stack((x, y)))
+        altura = abs(posiciones[1, 1] - posiciones[0, 1])
+        separacion = eje.figure.dpi * 12 / 72
+        intervalos = min(5, int(altura / separacion))
+        self.set_params(nbins=max(2, intervalos))
+        marcas = super().__call__()
+        if intervalos < 2:
+            centro = inferior / 2 + superior / 2
+            return [min(marcas, key=lambda marca: abs(marca - centro))]
+        return marcas
+
+
 def graficar_superficie(
     funcion_costo: FuncionCosto,
     historial: Sequence[Registro],
@@ -114,27 +168,38 @@ def graficar_superficie(
             raise ValueError("La función de costo produjo un valor NaN o infinito en p0")
 
     figura = plt.figure(figsize=figsize, dpi=dpi)
-    eje = figura.add_subplot(111, projection="3d")
+    eje, barra = _ejes_con_barra(figura, proyeccion="3d")
+    # La trayectoria y sus extremos se leen sobre la superficie semitransparente.
+    eje.computed_zorder = False
     superficie = eje.plot_surface(
         malla_x, malla_y, costos, cmap="viridis", alpha=0.78,
-        linewidth=0, antialiased=True,
+        linewidth=0, antialiased=True, zorder=1,
     )
-    figura.colorbar(superficie, ax=eje, shrink=0.65, pad=0.1, label="Costo C_beta(x,y)")
+    figura.colorbar(superficie, cax=barra, label="Costo C_beta(x,y)")
     if len(costos_hist):
         eje.plot(xs, ys, costos_hist, color="black", marker="o", linewidth=2.2,
-                 markersize=4, label="Trayectoria")
+                 markersize=4, label="Trayectoria", zorder=3)
         eje.scatter(xs[-1], ys[-1], costos_hist[-1], color="green", s=65,
-                    label="Punto final", depthshade=False)
+                    label="Punto final", depthshade=False, zorder=4)
     if punto_inicial is not None and costo_inicial is not None:
         eje.scatter(*punto_inicial, costo_inicial, color="red", s=65,
-                    label="P0", depthshade=False)
-    eje.set_title(titulo)
-    eje.set_xlabel("CPU (%)", labelpad=10)
-    eje.set_ylabel("Ancho de Banda (%)", labelpad=10)
-    eje.set_zlabel("Costo C_beta(x,y)", labelpad=8)
+                    label="P0", depthshade=False, zorder=4)
+    eje.set_title(titulo, pad=10)
+    eje.set_xlabel("CPU (%)", labelpad=5, fontsize=9)
+    eje.set_ylabel("Ancho de Banda (%)", labelpad=5, fontsize=9)
+    eje.set_zlabel("Costo C_beta(x,y)", labelpad=10, fontsize=9)
+    eje.tick_params(labelsize=8, pad=1)
+    eje.xaxis.set_major_locator(MaxNLocator(nbins=5))
+    eje.yaxis.set_major_locator(MaxNLocator(nbins=5))
+    eje.zaxis.set_major_locator(_LocalizadorCosto3D())
+    eje.zaxis.set_label_position("lower")
+    eje.zaxis.set_ticks_position("lower")
     if len(costos_hist) or punto_inicial is not None:
-        eje.legend(loc="best")
-    figura.tight_layout()
+        eje.legend(
+            loc="upper left", bbox_to_anchor=(0, 1),
+            bbox_transform=offset_copy(barra.transAxes, fig=figura, y=0.70, units="inches"),
+            fontsize="small", borderaxespad=0,
+        )
     return figura
 
 
@@ -195,12 +260,16 @@ def graficar_curvas_nivel(
         if punto_inicial is None:
             raise ValueError("Se necesita p0 o un historial no vacío para dibujar vector_v")
 
-    figura, eje = plt.subplots(figsize=figsize, dpi=dpi)
+    figura = plt.figure(figsize=figsize, dpi=dpi)
+    eje, barra = _ejes_con_barra(figura)
     relleno = eje.contourf(malla_x, malla_y, costos, levels=20, cmap="viridis")
     eje.contour(malla_x, malla_y, costos, levels=10, colors="white",
                 linewidths=0.65, alpha=0.75)
-    figura.colorbar(relleno, ax=eje, label="Costo C_beta(x,y)")
+    figura.colorbar(relleno, cax=barra, label="Costo C_beta(x,y)")
+    # La flecha máxima mide ocho unidades de datos, también al redimensionar.
+    escala_gradiente = np.hypot(gradientes_x / 8, gradientes_y / 8).max() or 1
     eje.quiver(malla_x, malla_y, gradientes_x, gradientes_y, color="white",
+               angles="xy", scale_units="xy", scale=escala_gradiente,
                alpha=0.8, pivot="mid", label="Gradiente")
     if len(xs):
         eje.plot(xs, ys, color="black", marker="o", markersize=4,
@@ -220,9 +289,15 @@ def graficar_curvas_nivel(
     eje.set_ylabel("Ancho de Banda (%)")
     eje.set_xlim(0, 100)
     eje.set_ylim(0, 100)
+    eje.set_aspect("equal", adjustable="box")
     eje.grid(alpha=0.2)
-    eje.legend(loc="best")
-    figura.tight_layout()
+    leyenda = eje.legend(
+        loc="center left", bbox_to_anchor=(1, 0.5),
+        bbox_transform=offset_copy(barra.transAxes, fig=figura, x=0.82, units="inches"),
+        fontsize="small", borderaxespad=0,
+    )
+    # En el fondo blanco de la leyenda, el símbolo del gradiente necesita un borde.
+    leyenda.legend_handles[0].set(edgecolor="#65756c", linewidth=0.8)
     return figura
 
 
@@ -318,7 +393,13 @@ def exportar_figura(figura: Figure, destino: Path | str, dpi: int = 300) -> Path
         raise ValueError("dpi debe ser un entero positivo")
     ruta = Path(destino)
     ruta.parent.mkdir(parents=True, exist_ok=True)
-    figura.savefig(ruta, dpi=dpi, bbox_inches="tight", format="png")
+    formato = {"dpi": dpi, "bbox_inches": "tight", "format": "png"}
+    ejes_3d = [eje for eje in figura.axes if eje.name == "3d"]
+    if ejes_3d:
+        # El recorte automático 3D omite algunas etiquetas proyectadas de los ejes.
+        etiquetas = [axis.label for eje in ejes_3d for axis in (eje.xaxis, eje.yaxis, eje.zaxis)]
+        formato["bbox_extra_artists"] = [*figura.get_default_bbox_extra_artists(), *etiquetas]
+    figura.savefig(ruta, **formato)
     return ruta
 
 

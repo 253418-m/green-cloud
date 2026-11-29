@@ -78,7 +78,12 @@ class TestEstructuraMain(unittest.TestCase):
         self.assertEqual(costo_con_beta(80, 70), 5400.0)
         self.assertEqual(
             generar.call_args.kwargs,
-            {"p0": (80.0, 70.0), "vector_v": (3.0, 4.0)},
+            {
+                "p0": (80.0, 70.0),
+                "vector_v": (3.0, 4.0),
+                "label_alpha1": "alpha=0.2",
+                "label_alpha2": "alpha=0.5",
+            },
         )
 
     def test_ejecutor_produce_las_tres_figuras_reales(self) -> None:

@@ -4,6 +4,7 @@ import struct
 import tempfile
 import unittest
 import zlib
+from itertools import combinations
 from pathlib import Path
 
 import matplotlib
@@ -11,9 +12,11 @@ import matplotlib
 matplotlib.use("Agg")
 
 import matplotlib.pyplot as plt
+import numpy as np
 from matplotlib.figure import Figure
+from matplotlib.quiver import Quiver
 
-from calculo_vectorial import costo_objetivo
+from calculo_vectorial import costo_objetivo, gradiente_numerico
 from graficas import (
     exportar_figura,
     exportar_todas_figuras,
@@ -99,6 +102,90 @@ class TestGraficas(unittest.TestCase):
         finally:
             plt.close(figura)
 
+    def test_superficie_separa_etiquetas_barra_y_leyenda_al_rotar(self) -> None:
+        figura = graficar_superficie(costo_objetivo, self.historial_1, self.p0)
+        self.addCleanup(plt.close, figura)
+        eje, barra = figura.axes
+        vistas = ((30, -60), (25, 30), (45, 120), (15, -135), (60, -30),
+                  (15, 140), (30, -90), (80, 45))
+        for ancho, alto, dpi in ((6, 3.6, 300), (598 / 106.25, 303 / 106.25, 106.25)):
+            figura.set_size_inches(ancho, alto)
+            figura.set_dpi(dpi)
+            for elevacion, azimut in vistas:
+                with self.subTest(ancho=ancho, elevacion=elevacion, azimut=azimut):
+                    eje.view_init(elev=elevacion, azim=azimut)
+                    figura.canvas.draw()
+                    render = figura.canvas.get_renderer()
+                    elementos = {
+                        "CPU": eje.xaxis.label.get_window_extent(render),
+                        "Ancho de banda": eje.yaxis.label.get_window_extent(render),
+                        "Costo": eje.zaxis.label.get_window_extent(render),
+                        "barra": barra.get_tightbbox(render),
+                        "leyenda": eje.get_legend().get_window_extent(render),
+                        "titulo": eje.title.get_window_extent(render),
+                    }
+                    for nombre, caja in elementos.items():
+                        self.assertGreaterEqual(min(caja.x0, caja.y0), 0, nombre)
+                        self.assertLessEqual(caja.x1, figura.bbox.width, nombre)
+                        self.assertLessEqual(caja.y1, figura.bbox.height, nombre)
+                    self.assertGreater(elementos["barra"].x0 - elementos["Costo"].x1, dpi / 12)
+                    for (nombre, caja), (otro, segunda) in combinations(elementos.items(), 2):
+                        self.assertFalse(caja.overlaps(segunda), (nombre, otro))
+
+                    inferior, superior = eje.get_zlim()
+                    marcas = [marca.label1.get_window_extent(render) for marca in eje.zaxis.get_major_ticks()
+                              if inferior <= marca.get_loc() <= superior]
+                    self.assertTrue(marcas)
+                    for primera, segunda in combinations(marcas, 2):
+                        self.assertFalse(primera.overlaps(segunda))
+
+    def test_curvas_conservan_escala_limites_y_separacion_al_redimensionar(self) -> None:
+        figura = graficar_curvas_nivel(costo_objetivo, self.historial_1, self.p0, self.vector_v)
+        self.addCleanup(plt.close, figura)
+        eje, barra = figura.axes
+        for tamano in ((6, 3.6), (9, 3.1), (14, 3.6)):
+            with self.subTest(tamano=tamano):
+                figura.set_size_inches(tamano)
+                figura.canvas.draw()
+                self.assertEqual(eje.get_aspect(), 1)
+                self.assertEqual(eje.get_adjustable(), "box")
+                self.assertEqual(eje.get_xlim(), (0, 100))
+                self.assertEqual(eje.get_ylim(), (0, 100))
+                origen, x, y = eje.transData.transform(((0, 0), (1, 0), (0, 1)))
+                self.assertAlmostEqual(x[0] - origen[0], y[1] - origen[1])
+                render = figura.canvas.get_renderer()
+                caja_barra = barra.get_tightbbox(render)
+                caja_leyenda = eje.get_legend().get_window_extent(render)
+                self.assertLess(caja_barra.x1, caja_leyenda.x0)
+                centro = (eje.get_tightbbox(render).x0 + caja_leyenda.x1) / 2
+                self.assertAlmostEqual(centro, figura.bbox.width / 2, delta=figura.dpi * 0.2)
+
+    def test_curvas_representan_gradiente_y_direcciones_en_coordenadas_de_datos(self) -> None:
+        figura = graficar_curvas_nivel(costo_objetivo, self.historial_1, self.p0, self.vector_v)
+        self.addCleanup(plt.close, figura)
+        flechas = {
+            coleccion.get_label(): coleccion
+            for coleccion in figura.axes[0].collections if isinstance(coleccion, Quiver)
+        }
+        self.assertEqual(set(flechas), {"Gradiente", "Tangente local", "Dirección unitaria"})
+        for flecha in flechas.values():
+            self.assertEqual(flecha.angles, "xy")
+            self.assertEqual(flecha.scale_units, "xy")
+            self.assertGreater(flecha.scale, 0)
+        campo = flechas["Gradiente"]
+        gradientes = [gradiente_numerico(costo_objetivo, x, y, 0.001)
+                      for x, y in campo.get_offsets()]
+        np.testing.assert_allclose(np.column_stack((campo.U, campo.V)), gradientes)
+        self.assertAlmostEqual(np.hypot(campo.U, campo.V).max() / campo.scale, 8)
+        flecha = flechas["Tangente local"]
+        tangente = np.array([flecha.U[0], flecha.V[0]]) / flecha.scale
+        np.testing.assert_allclose(flecha.get_offsets(), [self.p0])
+        self.assertAlmostEqual(np.linalg.norm(tangente), 12)
+        self.assertAlmostEqual(tangente @ gradiente_numerico(costo_objetivo, *self.p0, 0.001), 0)
+        flecha = flechas["Dirección unitaria"]
+        np.testing.assert_allclose(flecha.get_offsets(), [self.p0])
+        np.testing.assert_allclose([flecha.U[0], flecha.V[0]], np.array([0.6, 0.8]) * 12 * flecha.scale)
+
     def test_graficar_convergencia_crea_figura_y_marca_terminacion(self) -> None:
         figura = graficar_convergencia(self.historial_1, self.historial_2)
         try:
@@ -153,6 +240,7 @@ class TestGraficas(unittest.TestCase):
             costo_objetivo, self.historial_1, self.historial_2, self.p0, self.vector_v
         )
         try:
+            figuras["superficie"].axes[0].view_init(elev=60, azim=-30)
             with tempfile.TemporaryDirectory() as temporal:
                 rutas = exportar_todas_figuras(figuras, temporal)
                 self.assertEqual(
@@ -166,6 +254,9 @@ class TestGraficas(unittest.TestCase):
                 for ruta in rutas.values():
                     self.assertTrue(ruta.is_file())
                     self._assert_300_dpi(ruta)
+                    pixeles = plt.imread(ruta)[:, :, :3]
+                    for borde in (pixeles[0], pixeles[-1], pixeles[:, 0], pixeles[:, -1]):
+                        self.assertTrue(np.all(borde > 0.98), ruta.name)
         finally:
             for figura in figuras.values():
                 plt.close(figura)

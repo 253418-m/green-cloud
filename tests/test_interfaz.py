@@ -2,6 +2,7 @@
 
 import importlib
 import unittest
+from unittest.mock import patch
 
 from interfaz import Parametros, textos_predeterminados, validar_parametros
 
@@ -69,6 +70,27 @@ class TestValidacionInterfaz(unittest.TestCase):
         copia["x0"] = "4"
         self.assertEqual(textos_predeterminados()["x0"], "80.0")
 
+    def test_formato_compacto_conserva_valores_pequenos(self) -> None:
+        from interfaz import _formatear_resultado
+
+        casos = (
+            (5400.0, "5400"),
+            (42.5000001, "42.5"),
+            (1.23456789, "1.234568"),
+            (0.000001, "0.000001"),
+            (1.23456789e-9, "1.234568e-9"),
+            (-0.0, "0"),
+            (1e12, "1e12"),
+            ((-12.34567891, 0.000000125), "(-12.345679, 1.25e-7)"),
+            ([0.6, 0.8], "(0.6, 0.8)"),
+            (18, "18"),
+            ("convergencia", "convergencia"),
+            (None, "—"),
+        )
+        for dato, esperado in casos:
+            with self.subTest(dato=dato):
+                self.assertEqual(_formatear_resultado(dato), esperado)
+
     def test_ejecutor_real_funciona_sin_pantalla(self) -> None:
         import matplotlib
 
@@ -76,7 +98,7 @@ class TestValidacionInterfaz(unittest.TestCase):
         import matplotlib.pyplot as plt
         from interfaz import ejecutar_simulacion_real
 
-        resultado = ejecutar_simulacion_real(Parametros())
+        resultado = ejecutar_simulacion_real(Parametros(alpha_1=0.137, alpha_2=0.409))
         try:
             self.assertEqual(
                 set(resultado.resultados),
@@ -97,6 +119,11 @@ class TestValidacionInterfaz(unittest.TestCase):
             self.assertAlmostEqual(resultado.resultados["gradiente"][0], 74.0)
             self.assertAlmostEqual(resultado.resultados["gradiente"][1], 96.0)
             self.assertTrue(all(figura.axes for figura in resultado.figuras.values()))
+            leyenda = resultado.figuras["convergencia"].axes[0].get_legend()
+            etiquetas = [texto.get_text() for texto in leyenda.get_texts()]
+            self.assertEqual(etiquetas[:2], ["alpha=0.137", "alpha=0.409"])
+            self.assertTrue(etiquetas[2].startswith("Final alpha=0.137: "))
+            self.assertTrue(etiquetas[3].startswith("Final alpha=0.409: "))
         finally:
             for figura in resultado.figuras.values():
                 plt.close(figura)
@@ -125,9 +152,9 @@ class TestVentanaSiHayPantalla(unittest.TestCase):
             self.assertEqual(
                 tuple(titulo for _, titulo in app.PESTANAS),
                 (
-                    "Superficie 3D y Trayectoria",
-                    "Curvas de Nivel y Campo Gradiente",
-                    "Convergencia (alpha1 vs alpha2)",
+                    "Superficie 3D",
+                    "Curvas de nivel",
+                    "Convergencia",
                 ),
             )
             self.assertEqual(
@@ -171,23 +198,14 @@ class TestVentanaSiHayPantalla(unittest.TestCase):
             from interfaz import InterfazGreenCloud
             from interfaz import ejecutar_simulacion_real
 
-            raiz.geometry("1360x980")
             app = InterfazGreenCloud(raiz, ejecutor=ejecutar_simulacion_real)
             raiz.update()
             app.ejecutar()
             raiz.update()
             self.assertEqual(set(app.figuras), {"superficie", "curvas", "convergencia"})
-            self.assertGreaterEqual(app.frame_detalle.winfo_height(), 140)
-            self.assertLessEqual(
-                app.canvas_panel_principal.bbox("all")[3],
-                app.canvas_panel_principal.winfo_height(),
-            )
-            opciones_detalle = app.contenido_panel_principal.grid_rowconfigure(4)
-            opciones_graficas = app.contenido_panel_principal.grid_rowconfigure(5)
-            self.assertEqual(opciones_detalle["minsize"], 140)
-            self.assertEqual(opciones_graficas["weight"], 1)
-            self.assertTrue(app.canvas_panel_principal.winfo_exists())
-            self.assertEqual(app.valores_resultado["costo_inicial"].get(), "5400.0")
+            self.assertEqual(app.valores_resultado["costo_inicial"].get(), "5400")
+            self.assertEqual(app.valores_resultado["gradiente"].get(), "(74, 96)")
+            self.assertEqual(app.valores_resultado["vector_unitario"].get(), "(0.6, 0.8)")
             self.assertEqual(app.metricas["costo_minimo"].get(), app.valores_resultado["costo_minimo"].get())
             exportadas = []
             app.exportador = lambda _figura, destino: exportadas.append(destino) or destino
@@ -197,15 +215,109 @@ class TestVentanaSiHayPantalla(unittest.TestCase):
                 ["superficie_3d.png", "curvas_nivel.png", "convergencia.png"],
             )
             self.assertIn("300 dpi", app.estado.get())
-            raiz.geometry("1050x720")
-            raiz.update()
-            self.assertLess(
-                app.canvas_panel_principal.yview()[1],
-                1.0,
-            )
+            app.exportador = None
+            figura = app.figuras["superficie"]
+            tamano_pantalla = tuple(figura.get_size_inches())
+            self.assertNotEqual(tamano_pantalla, (6.0, 3.6))
+
+            tamanos_exportados = []
+
+            def guardar_tamanos(figuras, _destino, *, dpi):
+                tamanos_exportados.extend(tuple(f.get_size_inches()) for f in figuras.values())
+
+            with patch("graficas.exportar_todas_figuras", side_effect=guardar_tamanos) as exportar:
+                app.exportar()
+                exportar.assert_called_once_with(app.figuras, "latex/figuras", dpi=300)
+            self.assertEqual(tamanos_exportados, [(6.0, 3.6)] * 3)
+            self.assertEqual(tuple(figura.get_size_inches()), tamano_pantalla)
+            self.assertIn("300 dpi", app.estado.get())
+
+            tamanos = ["1360x980", "1050x720"]
+            if raiz.tk.call("tk", "windowingsystem") == "win32":
+                tamanos.append("zoomed")
+            for tamano in tamanos:
+                with self.subTest(tamano=tamano):
+                    if tamano == "zoomed":
+                        raiz.state(tamano)
+                    else:
+                        raiz.geometry(tamano)
+                    raiz.update()
+                    self._comprobar_visibilidad(app)
+
             app.variables["beta"].set("0")
             self.assertFalse(app.figuras)
+            self.assertTrue(app.boton_exportar.instate(["disabled"]))
             self.assertEqual(app.valores_resultado["costo_inicial"].get(), "—")
             self.assertEqual(app.metricas["costo_minimo"].get(), "—")
         finally:
             raiz.destroy()
+
+    def _comprobar_visibilidad(self, app) -> None:
+        raiz = app.raiz
+        panel = app.canvas_panel_principal
+        alerta = app.etiqueta_estado_ambiental
+        titulo = alerta.master.grid_slaves(row=0)[0]
+        for etiqueta in (titulo, alerta):
+            self.assertTrue(etiqueta.winfo_viewable())
+            self.assertGreaterEqual(etiqueta.winfo_width(), etiqueta.winfo_reqwidth())
+            self.assertLessEqual(etiqueta.winfo_rooty() + etiqueta.winfo_height(), panel.winfo_rooty())
+
+        panel.yview_moveto(0)
+        raiz.update()
+        detalle = app.frame_detalle
+        self.assertGreaterEqual(detalle.winfo_rooty(), panel.winfo_rooty())
+        self.assertLessEqual(detalle.winfo_rooty() + detalle.winfo_height(),
+                             panel.winfo_rooty() + panel.winfo_height())
+        if panel.bbox("all")[3] > panel.winfo_height():
+            detalle.event_generate("<MouseWheel>", delta=-120, rootx=detalle.winfo_rootx() + 10,
+                                   rooty=detalle.winfo_rooty() + 10)
+            self.assertGreater(panel.yview()[0], 0)
+            panel.yview_moveto(1)
+            raiz.update()
+        self.assertEqual(panel.yview()[1], 1)
+        self.assertTrue(alerta.winfo_viewable())
+
+        self.assertGreaterEqual(app.boton_exportar.winfo_width(), app.boton_exportar.winfo_reqwidth())
+        formulario = app.canvas_parametros
+        interior = formulario.winfo_children()[0]
+        entradas = {
+            str(widget.cget("textvariable")): widget
+            for grupo in interior.winfo_children()
+            for widget in grupo.winfo_children()
+            if widget.winfo_class() == "TEntry"
+        }
+        for nombre in ("beta", "umbral_critico"):
+            entrada = entradas[str(app.variables[nombre])]
+            entrada.event_generate("<FocusIn>")
+            raiz.update()
+            self.assertGreaterEqual(entrada.winfo_width(), entrada.winfo_reqwidth())
+            self.assertGreaterEqual(entrada.winfo_rooty(), formulario.winfo_rooty())
+            self.assertLessEqual(entrada.winfo_rooty() + entrada.winfo_height(),
+                                 formulario.winfo_rooty() + formulario.winfo_height())
+
+        pestanas = app.marcos_figura["superficie"].master
+        for clave, figura in app.figuras.items():
+            with self.subTest(figura=clave):
+                marco = app.marcos_figura[clave]
+                pestanas.select(marco)
+                raiz.update()
+                lienzo = figura.canvas.get_tk_widget()
+                self.assertTrue(lienzo.winfo_viewable())
+                self.assertGreater(lienzo.winfo_width(), 0.9 * panel.winfo_width())
+                self.assertGreaterEqual(pestanas.winfo_rooty(), panel.winfo_rooty())
+                self.assertLessEqual(marco.winfo_rooty() + marco.winfo_height(),
+                                     panel.winfo_rooty() + panel.winfo_height())
+                self.assertAlmostEqual(figura.bbox.width, lienzo.winfo_width(), delta=1)
+                self.assertAlmostEqual(figura.bbox.height, lienzo.winfo_height(), delta=1)
+                renderizador = figura.canvas.get_renderer()
+                x0, y0, x1, y1 = figura.get_tightbbox(renderizador).transformed(
+                    figura.dpi_scale_trans
+                ).extents
+                self.assertGreaterEqual(min(x0, y0), 0)
+                self.assertLessEqual(x1, figura.bbox.width)
+                self.assertLessEqual(y1, figura.bbox.height)
+                eje = figura.axes[0]
+                if clave == "curvas":
+                    self.assertAlmostEqual(eje.bbox.width, eje.bbox.height, delta=1)
+                elif clave == "convergencia":
+                    self.assertGreater(eje.bbox.width, eje.bbox.height)
