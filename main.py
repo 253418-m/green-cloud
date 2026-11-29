@@ -1,10 +1,23 @@
 """Punto de entrada CLI y selector de la interfaz Green Cloud."""
 
+from __future__ import annotations
+
 import argparse
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from interfaz import Parametros, ResultadoSimulacion
+
+
+def ejecutar_simulacion(parametros: Parametros) -> ResultadoSimulacion:
+    """Compatibilidad pública con el ejecutor central de la interfaz."""
+    from interfaz import ejecutar_simulacion_real
+
+    return ejecutar_simulacion_real(parametros)
 
 
 def main(argv: list[str] | None = None) -> int:
-    """Mantiene la CLI inicial y abre la GUI solo con --gui."""
+    """Abre la GUI con --gui; en otro caso ejecuta e informa la simulación."""
     parser = argparse.ArgumentParser(
         description="Green Cloud: optimización académica de recursos Cloud."
     )
@@ -13,10 +26,24 @@ def main(argv: list[str] | None = None) -> int:
     )
     argumentos = parser.parse_args(argv)
     if argumentos.gui:
-        from interfaz import iniciar_interfaz
+        from interfaz import ejecutar_simulacion_real, iniciar_interfaz
 
-        return iniciar_interfaz()
-    print("Green Cloud: simulador pendiente de implementación.")
+        return iniciar_interfaz(ejecutor=ejecutar_simulacion_real)
+
+    from graficas import exportar_todas_figuras
+    from interfaz import Parametros, ejecutar_simulacion_real
+
+    resultado = ejecutar_simulacion_real(Parametros())
+    print("Green Cloud: resultados de la simulación")
+    for clave, valor in resultado.resultados.items():
+        print(f"{clave}: {valor}")
+    rutas = exportar_todas_figuras(resultado.figuras, "latex/figuras", dpi=300)
+    for ruta in rutas.values():
+        print(f"Gráfica exportada: {ruta}")
+
+    from matplotlib import pyplot as plt
+
+    plt.close("all")
     return 0
 
 
