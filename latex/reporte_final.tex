@@ -30,24 +30,27 @@
 % Macro para figuras: si el PNG/PDF exportado por graficas.py existe en
 % latex/figuras/ se inserta; si no, muestra un recuadro reservado para que
 % el documento compile mientras se generan las imagenes.
-% Uso: \figuraGC{archivo}{ancho relativo}{numero}{titulo}
+% Uso: \figuraGC{archivo}{archivo alterno}{ancho}{numero}{titulo}
 % -------------------------------------------------------------------------
 \newcommand{\fotoGC}[1]{%
 \IfFileExists{figuras/#1}{%
   \includegraphics[width=1.5cm]{figuras/#1}}{%
   \framebox{\parbox[c][1.8cm][c]{1.5cm}{\centering \tiny Fotografía\\B/N\\300 dpi}}}}
 
-\newcommand{\figuraGC}[4]{%
-\begin{minipage}[t]{#2\textwidth}
+\newcommand{\figuraGC}[5]{%
+% #1 nombre que exporta graficas.py del equipo; #2 nombre alterno;
+% #3 ancho relativo; #4 numero de figura; #5 pie de figura.
+\begin{minipage}[t]{#3\textwidth}
 \centering
-\IfFileExists{figuras/#1}{%
-  \includegraphics[width=\linewidth]{figuras/#1}}{%
+\IfFileExists{figuras/#1}{\includegraphics[width=\linewidth]{figuras/#1}}{%
+ \IfFileExists{figuras/#2}{\includegraphics[width=\linewidth]{figuras/#2}}{%
   \fbox{\parbox[c][3.2cm][c]{\dimexpr\linewidth-2\fboxsep-2\fboxrule\relax}{\centering
   \textbf{[Figura pendiente]}\\
-  {\scriptsize \texttt{#1}\\generar con \texttt{graficas.py} (300 dpi)}}}}
+  {\scriptsize \texttt{\detokenize{#1}}\\exportar desde la aplicación a \texttt{latex/figuras/}}}}}}
 \par\vspace{3pt}
-{\small \textbf{Figura #3.} #4}
+{\small \textbf{Figura #4.} #5}
 \end{minipage}}
+
 
 % =========================================================================
 % INTERRUPTOR: seccion "Acerca de los autores" (semblanzas + fotografias).
@@ -273,14 +276,14 @@ $10^{-12}$ & 72.75957614183 & $1.68$              & $0.95$ \\
 \textbf{Trayectoria de optimización.} La Figura 1 muestra la superficie $z=C(x,y)$ con la trayectoria del descenso sobre el relieve, y la Figura 2 las curvas de nivel con el campo de gradiente (\texttt{quiver}), el vector de prueba $\mathbf{u}$ y los pasos del algoritmo. Geométricamente, cada paso es perpendicular a la curva de nivel que atraviesa, y los pasos se acortan al acercarse al mínimo porque $\|\nabla C\|\to0$.
 
 \begin{center}
-\figuraGC{fig1-superficie.png}{0.46}{1}{Superficie $z=C(x,y)$ con la trayectoria del descenso desde $P_0=(80,70)$.}\hfill
-\figuraGC{fig2-curvas-nivel.png}{0.46}{2}{Curvas de nivel, campo del gradiente, vector $\mathbf{u}=(0.6,0.8)$ y pasos del algoritmo.}
+\figuraGC{superficie_3d.png}{fig1-superficie.png}{0.46}{1}{Superficie $z=C(x,y)$ con la trayectoria del descenso desde $P_0=(80,70)$.}\hfill
+\figuraGC{curvas_nivel.png}{fig2-curvas-nivel.png}{0.46}{2}{Curvas de nivel, campo del gradiente, vector $\mathbf{u}=(0.6,0.8)$ y pasos del algoritmo.}
 \end{center}
 
-\textbf{Efecto de la tasa de aprendizaje.} La Figura 3 compara la convergencia con dos tasas, y la Tabla 3 resume los resultados. En el panel (a) el costo cae con rapidez y luego se estabiliza en $C^{*}$, por lo que la diferencia entre tasas se aprecia mejor en el panel (b): la norma del gradiente decae de forma geométrica y traza una recta en escala logarítmica, cuya pendiente es el factor de contracción. Los valores teóricos fueron $\rho(0.2)\approx0.812$ y $\rho(0.5)\approx0.530$, coherentes con las 85 y 28 iteraciones observadas. Con $\alpha=0.9$ el método es estable en teoría ($0.9<2/\lambda_2\approx1.204$), pero el primer paso llevó la coordenada $y$ a $-16.4$, fuera de $[0,100]$, y el algoritmo se detuvo con \texttt{fuera\_dominio}: la tasa debe calibrarse también con la geometría del dominio.
+\textbf{Efecto de la tasa de aprendizaje.} La Figura 3 compara la convergencia con dos tasas y la Tabla 3 resume los resultados. En ambos casos el costo descendió con rapidez durante las primeras iteraciones y después se estabilizó en $C^{*}$; la norma del gradiente decayó de forma geométrica, con un factor de contracción $\rho(\alpha)=\max_i|1-\alpha\lambda_i|$. Los valores teóricos fueron $\rho(0.2)\approx0.812$ y $\rho(0.5)\approx0.530$, coherentes con las 85 y 28 iteraciones observadas. Con $\alpha=0.9$ el método es estable en teoría ($0.9<2/\lambda_2\approx1.204$), pero el primer paso llevó la coordenada $y$ a $-16.4$, fuera de $[0,100]$, y el algoritmo se detuvo con \texttt{fuera\_dominio}: la tasa debe calibrarse también con la geometría del dominio.
 
 \begin{center}
-\figuraGC{fig3-convergencia.png}{0.92}{3}{(a) Costo por iteración y (b) norma del gradiente en escala logarítmica, para $\alpha=0.2$ y $\alpha=0.5$.}
+\figuraGC{convergencia.png}{fig3-convergencia.png}{0.82}{3}{Convergencia del descenso: costo frente al número de iteraciones para $\alpha=0.2$ y $\alpha=0.5$.}
 \end{center}
 
 \vspace{2pt}
