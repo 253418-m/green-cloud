@@ -1,0 +1,379 @@
+\documentclass[11pt, a4paper]{article}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[spanish, english]{babel}
+\usepackage[a4paper, margin=2.5cm]{geometry}
+\usepackage{graphicx}
+\usepackage{amsmath}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{enumitem}
+\usepackage{hyperref}
+
+\hypersetup{
+    colorlinks=true,
+    linkcolor=black,
+    citecolor=black,
+    urlcolor=blue
+}
+
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{6pt}
+
+% Evitar division silabica al final de linea (segun guia para autores)
+\hyphenpenalty=10000
+\exhyphenpenalty=10000
+\emergencystretch=3em % evita desbordes de linea al no permitir division silabica
+
+% -------------------------------------------------------------------------
+% Macro para figuras: si el PNG/PDF exportado por graficas.py existe en
+% latex/figuras/ se inserta; si no, muestra un recuadro reservado para que
+% el documento compile mientras se generan las imagenes.
+% Uso: \figuraGC{archivo}{ancho relativo}{numero}{titulo}
+% -------------------------------------------------------------------------
+\newcommand{\fotoGC}[1]{%
+\IfFileExists{figuras/#1}{%
+  \includegraphics[width=1.5cm]{figuras/#1}}{%
+  \framebox{\parbox[c][1.8cm][c]{1.5cm}{\centering \tiny Fotografía\\B/N\\300 dpi}}}}
+
+\newcommand{\figuraGC}[4]{%
+\begin{minipage}[t]{#2\textwidth}
+\centering
+\IfFileExists{figuras/#1}{%
+  \includegraphics[width=\linewidth]{figuras/#1}}{%
+  \fbox{\parbox[c][3.2cm][c]{\dimexpr\linewidth-2\fboxsep-2\fboxrule\relax}{\centering
+  \textbf{[Figura pendiente]}\\
+  {\scriptsize \texttt{#1}\\generar con \texttt{graficas.py} (300 dpi)}}}}
+\par\vspace{3pt}
+{\small \textbf{Figura #3.} #4}
+\end{minipage}}
+
+% =========================================================================
+% INTERRUPTOR: seccion "Acerca de los autores" (semblanzas + fotografias).
+% La plantilla del docente la incluye, pero la rubrica no la pide y es lo
+% que lleva el documento a 7 paginas.
+%   \semblanzastrue   -> se incluye  (7 paginas)
+%   \semblanzasfalse  -> se omite    (6 paginas, termina en Referencias)
+% =========================================================================
+\newif\ifsemblanzas
+\semblanzasfalse
+
+\begin{document}
+
+% =========================================================================
+% 1. TITULO (ESPANOL E INGLES)
+% =========================================================================
+{\Large \textbf{Optimización del costo operativo y la huella ambiental en clústeres Cloud mediante el vector gradiente y derivadas direccionales}}
+
+\vspace{4pt}
+
+{\large \textit{Optimization of operating cost and environmental footprint in Cloud clusters using the gradient vector and directional derivatives}}
+
+\vspace{10pt}
+
+% =========================================================================
+% 2. AUTORES Y ADSCRIPCION  (COMPLETAR NOMBRES Y CORREOS)
+% =========================================================================
+\textbf{Miguel Ángel Ramírez Molina$^{1}$, Alexander Arroyo Ruiz$^{1}$, Alessandra De Los Santos Beltrán$^{1}$, Aíko Yamileth Del Valle Gutiérrez$^{1,*}$}
+
+\vspace{4pt}
+
+{\small
+$^{1}$Ingeniería en Tecnologías de la Información e Innovación Digital, Universidad Politécnica de Chiapas. Carretera Tuxtla Gutiérrez--Portillo Zaragoza Km. 21+500, Col. Las Brisas. Suchiapa, Chiapas, México. C.P. 29150.\\
+$^{*}$Autor de correspondencia: \texttt{253699@it2id.upchiapas.edu.mx}\\
+Correos electrónicos: \texttt{253418@it2id.upchiapas.edu.mx},\\
+\texttt{253426@it2id.upchiapas.edu.mx}, \texttt{253392@it2id.upchiapas.edu.mx}
+}
+
+\vspace{8pt}
+\hrule
+\vspace{8pt}
+
+% =========================================================================
+% 3. RESUMEN Y PALABRAS CLAVE
+% =========================================================================
+\textbf{RESUMEN}
+
+Se desarrolló un simulador numérico en Python para minimizar el costo operativo ponderado de un clúster Cloud en función del uso de CPU ($x$) y de ancho de banda ($y$). Las derivadas parciales se aproximaron con diferencias finitas centradas y con ellas se construyeron el vector gradiente, la derivada direccional $D_{\mathbf{u}}C=\nabla C\cdot\mathbf{u}$ y un descenso del gradiente implementado desde cero. En $P_0=(80,70)$ se obtuvo $\nabla C=(74,96)$ y $D_{\mathbf{u}}C=121.2$ para $\mathbf{v}=(3,4)$, con errores relativos menores a $10^{-10}\,\%$ para $h\in[10^{-3},10^{-1}]$. El descenso convergió al mínimo $(16.41,\,17.95)$ con costo $548.72$ en 85 iteraciones con $\alpha=0.2$ y en 28 con $\alpha=0.5$, mientras que $\alpha=0.9$ salió del dominio en el primer paso. La cota $|D_{\mathbf{u}}C|\le\|\nabla C\|$ se cumplió en 10\,000 direcciones aleatorias.
+
+\textbf{Palabras clave:} Diferencias finitas, Curvas de nivel, Función cuadrática, Eficiencia energética, Python.
+
+\vspace{8pt}
+
+% =========================================================================
+% 4. ABSTRACT Y KEYWORDS
+% =========================================================================
+\textbf{ABSTRACT}
+
+A numerical simulator in Python was developed to minimize the weighted operating cost of a Cloud cluster as a function of CPU usage ($x$) and bandwidth usage ($y$). Partial derivatives were approximated with centered finite differences, and from them the gradient vector, the directional derivative $D_{\mathbf{u}}C=\nabla C\cdot\mathbf{u}$ and a gradient descent implemented from scratch were built. At $P_0=(80,70)$ the values $\nabla C=(74,96)$ and $D_{\mathbf{u}}C=121.2$ were obtained for $\mathbf{v}=(3,4)$, with relative errors below $10^{-10}\,\%$ for $h\in[10^{-3},10^{-1}]$. Descent converged to the minimum $(16.41,\,17.95)$ with cost $548.72$ in 85 iterations for $\alpha=0.2$ and in 28 for $\alpha=0.5$, whereas $\alpha=0.9$ left the domain at the first step. The bound $|D_{\mathbf{u}}C|\le\|\nabla C\|$ held for 10\,000 random directions.
+
+\textbf{Keywords:} Finite differences, Level curves, Quadratic function, Energy efficiency, Python.
+
+\vspace{8pt}
+\hrule
+\vspace{10pt}
+
+% =========================================================================
+% 5. INTRODUCCION
+% =========================================================================
+\section{Introducción}
+
+El costo de operar un clúster Cloud depende de cuánto se utilizan sus recursos y de la energía que ello implica. Cuando el sistema supera un umbral crítico de utilización, resulta necesario decidir en qué dirección reducir la carga para abatir el costo con el menor desplazamiento posible. El cálculo multivariable ofrece la herramienta natural para ello: el vector gradiente indica la dirección de máximo crecimiento y la derivada direccional cuantifica la rapidez de cambio en cualquier otra dirección [1].
+
+Este trabajo corresponde al caso de estudio C del proyecto final de Cálculo Vectorial (optimización de recursos en servidores Cloud). El objetivo fue implementar un simulador modular que calcule derivadas parciales, gradiente y derivadas direccionales sin recurrir a funciones externas de gradiente u optimización, y validarlo frente a cálculos hechos a mano. El código fuente está disponible en el repositorio del proyecto [7]. El modelo de costo y emisiones es académico y sintético, por lo que sus resultados ilustran el método y no representan un clúster real.
+
+% =========================================================================
+% 6. MARCO TEORICO
+% =========================================================================
+\section{Marco teórico}
+
+\textbf{Derivadas parciales y gradiente.} Para una función $f(x,y)$ diferenciable, la derivada parcial respecto a $x$ en $(x_0,y_0)$ es el límite del cociente incremental con $y$ fija, y análogamente para $y$. El vector gradiente reúne ambas:
+\begin{equation}
+\nabla f(x,y)=\left(\frac{\partial f}{\partial x},\,\frac{\partial f}{\partial y}\right).
+\end{equation}
+
+\textbf{Derivada direccional.} Dado un vector $\mathbf{v}\neq\mathbf{0}$, se define $\mathbf{u}=\mathbf{v}/\|\mathbf{v}\|$ y
+\begin{equation}
+D_{\mathbf{u}}f=\nabla f\cdot\mathbf{u}=\|\nabla f\|\cos\theta,
+\end{equation}
+donde $\theta$ es el ángulo entre $\nabla f$ y $\mathbf{u}$. De la desigualdad de Cauchy--Schwarz se sigue que $-\|\nabla f\|\le D_{\mathbf{u}}f\le\|\nabla f\|$. El máximo se alcanza con $\mathbf{u}=\nabla f/\|\nabla f\|$ (ascenso más rápido), el mínimo con $\mathbf{u}=-\nabla f/\|\nabla f\|$ (descenso más rápido) y $D_{\mathbf{u}}f=0$ cuando $\mathbf{u}\perp\nabla f$, es decir, a lo largo de las curvas de nivel [1].
+
+\textbf{Diferencias finitas centradas.} La derivada parcial se aproxima mediante
+\begin{equation}
+\frac{\partial f}{\partial x}\approx\frac{f(x+h,y)-f(x-h,y)}{2h},
+\end{equation}
+cuyo error de truncamiento es $O(h^{2})$ [2]. Reducir $h$ disminuye ese error, pero amplifica el error de redondeo, que crece como $\varepsilon/h$ con $\varepsilon$ la precisión de la máquina; por ello existe un $h$ óptimo intermedio.
+
+\textbf{Descenso del gradiente.} Dado un punto inicial $\mathbf{p}_0$ y una tasa $\alpha>0$, se itera
+\begin{equation}
+\mathbf{p}_{k+1}=\mathbf{p}_{k}-\alpha\,\nabla f(\mathbf{p}_{k}),
+\end{equation}
+hasta que $\|\nabla f(\mathbf{p}_k)\|\le\text{tol}$ o se alcance un máximo de iteraciones [3]. Para una función cuadrática con matriz hessiana $H$ de valores propios $0<\lambda_1\le\lambda_2$, el método converge si $0<\alpha<2/\lambda_2$ y su factor de contracción es $\rho(\alpha)=\max_i|1-\alpha\lambda_i|$.
+
+% =========================================================================
+% 7. DESARROLLO ANALITICO
+% =========================================================================
+\section{Desarrollo analítico}
+
+Sea $x$ el uso de CPU y $y$ el uso de ancho de banda, con $(x,y)\in[0,100]^2$. El costo eléctrico y el indicador ambiental sintético son
+\begin{align}
+C_{\text{elec}}(x,y)&=1000+0.3x^{2}+0.5y^{2}+0.1xy-20x-32y,\\
+E(x,y)&=0.2x^{2}+0.3y^{2}+0.1xy,
+\end{align}
+y el costo ponderado es $C_\beta=C_{\text{elec}}+\beta E$. Con $\beta=1$:
+\begin{equation}
+C(x,y)=1000+0.5x^{2}+0.8y^{2}+0.2xy-20x-32y.
+\end{equation}
+
+\textbf{Gradiente.} Derivando respecto a cada variable:
+\begin{equation}
+\nabla C(x,y)=\bigl(x+0.2y-20,\;\;0.2x+1.6y-32\bigr).
+\end{equation}
+La hessiana es constante, $H=\begin{pmatrix}1&0.2\\0.2&1.6\end{pmatrix}$, con valores propios $\lambda_1\approx0.939$ y $\lambda_2\approx1.661$; como son positivos, $C$ es estrictamente convexa y tiene un único mínimo. Resolviendo $\nabla C=\mathbf{0}$ se obtiene $(x^*,y^*)=(640/39,\,700/39)\approx(16.4103,\,17.9487)$ con $C^*=21400/39\approx548.7179$.
+
+\textbf{Derivada direccional en $P_0=(80,70)$.} Se evaluó
+\begin{equation}
+C(P_0)=5400,\qquad \nabla C(P_0)=(80+14-20,\;16+112-32)=(74,\,96),
+\end{equation}
+con $\|\nabla C(P_0)\|=\sqrt{14692}\approx121.2106$. Para $\mathbf{v}=(3,4)$ se tiene $\|\mathbf{v}\|=5$ y $\mathbf{u}=(0.6,\,0.8)$, de modo que
+\begin{equation}
+D_{\mathbf{u}}C(P_0)=0.6(74)+0.8(96)=44.4+76.8=121.2.
+\end{equation}
+El ángulo entre $\mathbf{v}$ y $\nabla C$ es $\theta=\arccos(121.2/121.2106)\approx0.76^\circ$: la dirección de prueba es casi la de máximo crecimiento. La dirección de descenso más rápido es $-\nabla C/\|\nabla C\|\approx(-0.6105,\,-0.7920)$ con $D_{\mathbf{u}}C=-121.21$, y la dirección de costo constante es $\mathbf{t}=(-96,74)/\|\nabla C\|\approx(-0.7920,\,0.6105)$, para la cual $D_{\mathbf{t}}C=0$.
+
+\textbf{Primeras dos iteraciones manuales.} Con $\alpha=0.2$ y $\mathbf{p}_{k+1}=\mathbf{p}_k-\alpha\nabla C(\mathbf{p}_k)$:
+\begin{align}
+\mathbf{p}_1&=(80,70)-0.2\,(74,96)=(65.2,\;50.8), \qquad \nabla C(\mathbf{p}_1)=(55.36,\;62.32),\\
+\mathbf{p}_2&=(65.2,50.8)-0.2\,(55.36,62.32)=(54.128,\;38.336).
+\end{align}
+Los costos correspondientes fueron $C(\mathbf{p}_1)=2922.864$ y $C(\mathbf{p}_2)=1746.3375$, es decir, una reducción de 45.9\,\% y 67.7\,\% respecto a $C(P_0)$. El estado inicial excede el umbral crítico $u_c=75$ en CPU ($x_0=80>u_c$), y el descenso lo abandona ya en la primera iteración ($x_1=65.2$).
+
+% =========================================================================
+% 8. ARQUITECTURA DEL SOFTWARE
+% =========================================================================
+\section{Arquitectura del software}
+
+El simulador se organizó en módulos con responsabilidades separadas, empleando únicamente \texttt{numpy} y \texttt{matplotlib} [4], [5]:
+
+\begin{itemize}[leftmargin=1.5em, itemsep=1pt, topsep=2pt]
+    \item \texttt{calculo\_vectorial.py}: modelo de costo (\texttt{costo\_operativo}, \texttt{indicador\_ambiental}, \texttt{costo\_objetivo}), derivadas parciales, gradiente numérico, gradiente analítico de referencia, derivada direccional, verificación de la cota y descenso del gradiente. No depende de la interfaz ni de las gráficas.
+    \item \texttt{graficas.py}: genera y exporta a 300 dpi las tres figuras requeridas (superficie 3D con trayectoria, curvas de nivel con campo de gradiente y convergencia).
+    \item \texttt{interfaz.py} y \texttt{main.py}: interfaz de escritorio con validación de parámetros y punto de entrada por línea de comandos.
+    \item \texttt{tests/}: pruebas con \texttt{unittest} para validación y estructura.
+\end{itemize}
+
+\textbf{Manejo de excepciones.} Toda entrada se valida antes de calcular: se lanza \texttt{TypeError} si un argumento no es real o la función no es invocable, y \texttt{ValueError} si hay valores no finitos, $(x,y)$ fuera de $[0,100]^2$, $h\le0$, $\beta<0$ o $\mathbf{v}=\mathbf{0}$. Cerca de la frontera del dominio, donde $x\pm h$ saldría de $[0,100]$, la derivada parcial usa una diferencia unilateral de segundo orden en lugar de recortar el punto. Las dos piezas centrales del código son:
+
+{\footnotesize
+\begin{verbatim}
+def derivada_direccional(f, punto, vector_v, *, h=0.001):
+    direccion = normalizar_vector(vector_v)   # ValueError si v = 0
+    g = gradiente_numerico(f, x, y, h)        # diferencias centradas
+    return float(np.dot(g, direccion))        # D_u f = grad f . u
+
+nuevo = punto - alpha * gradiente             # paso de descenso
+if not np.all((0 <= nuevo) & (nuevo <= 100)):
+    motivo = "fuera_dominio"; break           # no se evalua fuera
+\end{verbatim}
+}
+
+El historial del descenso inicia en la iteración 0 y registra \texttt{x}, \texttt{y}, \texttt{costo} y \texttt{norma\_gradiente}. El algoritmo termina por \texttt{convergencia} ($\|\nabla C\|\le\text{tol}$), \texttt{max\_iteraciones}, \texttt{fuera\_dominio} o \texttt{divergencia} (tres aumentos consecutivos del costo).
+
+% =========================================================================
+% 9. RESULTADOS Y ANALISIS
+% =========================================================================
+\section{Resultados y análisis}
+
+Se usaron los parámetros por omisión del simulador: $P_0=(80,70)$, $\mathbf{v}=(3,4)$, $\beta=1$, $h=10^{-3}$, tolerancia $10^{-6}$ y máximo de 1000 iteraciones. La Tabla 1 compara los valores calculados a mano con los obtenidos en Python.
+
+\vspace{6pt}
+\begin{center}
+{\small \textbf{Tabla 1.} Valores exactos (a mano) frente a valores numéricos en $P_0=(80,70)$ con $h=10^{-3}$.}
+\vspace{4pt}
+
+\begin{tabular}{lccc}
+\toprule
+\textbf{Magnitud} & \textbf{Exacto} & \textbf{Python} & \textbf{Error rel. (\%)} \\
+\midrule
+$C(P_0)$ & 5400 & 5400.0000 & 0 \\
+$\partial C/\partial x$ & 74 & 74.0000000001 & $9.3\times10^{-11}$ \\
+$\partial C/\partial y$ & 96 & 96.0000000000 & $3.8\times10^{-12}$ \\
+$\|\nabla C\|$ & 121.2106 & 121.2106 & $<10^{-10}$ \\
+$D_{\mathbf{u}}C$, $\mathbf{v}=(3,4)$ & 121.2 & 121.2000000000 & $3.7\times10^{-11}$ \\
+\bottomrule
+\end{tabular}
+\end{center}
+\vspace{6pt}
+
+La Tabla 2 muestra el error relativo al variar $h$. Como $C$ es cuadrática, su tercera derivada es nula y el error de truncamiento de la diferencia centrada es cero; el error observado se debió solo al redondeo y creció al disminuir $h$, desde $\sim10^{-11}\,\%$ con $h=10^{-1}$ hasta $1.7\,\%$ con $h=10^{-12}$. Para funciones no cuadráticas el comportamiento sería en forma de ``V'', con un $h$ óptimo cercano a $\varepsilon^{1/3}\approx6\times10^{-6}$.
+
+\vspace{6pt}
+\begin{center}
+{\small \textbf{Tabla 2.} Error relativo (\%) al variar $h$ en $P_0=(80,70)$.}
+\vspace{4pt}
+
+\begin{tabular}{cccc}
+\toprule
+$\boldsymbol{h}$ & \textbf{$\partial C/\partial x$ numérica} & \textbf{Error $\partial_x$ (\%)} & \textbf{Error $D_{\mathbf{u}}C$ (\%)} \\
+\midrule
+$10^{-1}$  & 73.99999999999 & $1.7\times10^{-11}$ & $1.3\times10^{-11}$ \\
+$10^{-3}$  & 74.00000000007 & $9.3\times10^{-11}$ & $3.7\times10^{-11}$ \\
+$10^{-6}$  & 73.99999958579 & $5.6\times10^{-7}$  & $3.7\times10^{-7}$ \\
+$10^{-8}$  & 74.00003596558 & $4.9\times10^{-5}$  & $3.8\times10^{-5}$ \\
+$10^{-10}$ & 74.01013135677 & $1.4\times10^{-2}$  & $3.1\times10^{-3}$ \\
+$10^{-12}$ & 72.75957614183 & $1.68$              & $0.95$ \\
+\bottomrule
+\end{tabular}
+\end{center}
+\vspace{6pt}
+
+\textbf{Validación del teorema.} Se generaron 10\,000 direcciones aleatorias en $P_0$. En todas se cumplió $-\|\nabla C\|\le D_{\mathbf{u}}C\le\|\nabla C\|$; los valores extremos observados fueron $-121.21046$ y $121.21054$, prácticamente iguales a $\pm\|\nabla C\|=\pm121.21056$. En la dirección tangente $\mathbf{t}$ se obtuvo $D_{\mathbf{t}}C\approx4\times10^{-15}\approx0$, confirmando que $\mathbf{t}$ es la dirección de costo constante.
+
+\textbf{Trayectoria de optimización.} La Figura 1 muestra la superficie $z=C(x,y)$ con la trayectoria del descenso sobre el relieve, y la Figura 2 las curvas de nivel con el campo de gradiente (\texttt{quiver}), el vector de prueba $\mathbf{u}$ y los pasos del algoritmo. Geométricamente, cada paso es perpendicular a la curva de nivel que atraviesa, y los pasos se acortan al acercarse al mínimo porque $\|\nabla C\|\to0$.
+
+\begin{center}
+\figuraGC{fig1-superficie.png}{0.46}{1}{Superficie $z=C(x,y)$ con la trayectoria del descenso desde $P_0=(80,70)$.}\hfill
+\figuraGC{fig2-curvas-nivel.png}{0.46}{2}{Curvas de nivel, campo del gradiente, vector $\mathbf{u}=(0.6,0.8)$ y pasos del algoritmo.}
+\end{center}
+
+\textbf{Efecto de la tasa de aprendizaje.} La Figura 3 compara la convergencia con dos tasas, y la Tabla 3 resume los resultados. En el panel (a) el costo cae con rapidez y luego se estabiliza en $C^{*}$, por lo que la diferencia entre tasas se aprecia mejor en el panel (b): la norma del gradiente decae de forma geométrica y traza una recta en escala logarítmica, cuya pendiente es el factor de contracción. Los valores teóricos fueron $\rho(0.2)\approx0.812$ y $\rho(0.5)\approx0.530$, coherentes con las 85 y 28 iteraciones observadas. Con $\alpha=0.9$ el método es estable en teoría ($0.9<2/\lambda_2\approx1.204$), pero el primer paso llevó la coordenada $y$ a $-16.4$, fuera de $[0,100]$, y el algoritmo se detuvo con \texttt{fuera\_dominio}: la tasa debe calibrarse también con la geometría del dominio.
+
+\begin{center}
+\figuraGC{fig3-convergencia.png}{0.92}{3}{(a) Costo por iteración y (b) norma del gradiente en escala logarítmica, para $\alpha=0.2$ y $\alpha=0.5$.}
+\end{center}
+
+\vspace{2pt}
+\begin{center}
+{\small \textbf{Tabla 3.} Descenso del gradiente desde $P_0=(80,70)$ para distintas tasas $\alpha$.}
+\vspace{4pt}
+
+\begin{tabular}{cccc}
+\toprule
+$\boldsymbol{\alpha}$ & \textbf{Iteraciones} & \textbf{Punto final / costo final} & \textbf{Terminación} \\
+\midrule
+0.2 & 85 & $(16.4103,\,17.9487)$ / 548.7179 & convergencia \\
+0.5 & 28 & $(16.4103,\,17.9487)$ / 548.7179 & convergencia \\
+0.9 & 0  & $(80,\,70)$ / 5400 & fuera\_dominio \\
+\bottomrule
+\end{tabular}
+\end{center}
+\vspace{6pt}
+
+Ambas tasas convergentes coincidieron con el mínimo analítico $(640/39,\,700/39)$ y redujeron el costo de 5400 a 548.72, un 89.8\,\%. Las primeras iteraciones del programa coincidieron con el desarrollo manual: con $\alpha=0.2$ se obtuvo $\mathbf{p}_1=(65.2,\,50.8)$ y $\mathbf{p}_2=(54.128,\,38.336)$. Como ruta de reducción de carga, la dirección $-\nabla C$ ofrece la mayor disminución local de costo por unidad de desplazamiento ($\approx121.2$ unidades de costo por punto porcentual en $P_0$), mientras que la dirección $\mathbf{t}$ permite redistribuir recursos sin variar el costo.
+
+% =========================================================================
+% 10. CONCLUSIONES
+% =========================================================================
+\section{Conclusiones}
+
+Se implementó y validó un simulador modular, sin cajas negras, que calculó derivadas parciales por diferencias finitas centradas, el gradiente, la derivada direccional y el descenso del gradiente para el costo de un clúster Cloud. Los resultados coincidieron con los cálculos manuales con errores relativos menores a $10^{-10}\,\%$ para $h$ entre $10^{-3}$ y $10^{-1}$, y la cota $|D_{\mathbf{u}}C|\le\|\nabla C\|$ se cumplió en todas las direcciones evaluadas.
+
+El análisis mostró que la tasa de aprendizaje y el paso $h$ determinan la eficiencia y la estabilidad: $\alpha=0.5$ requirió casi tres veces menos iteraciones que $\alpha=0.2$, mientras que $\alpha=0.9$ salió del dominio de operación. En términos de ingeniería de software, comprender el gradiente permite elegir direcciones de búsqueda eficientes, justificar criterios de paro y diseñar validaciones y manejo de excepciones. Como trabajo futuro se propone incorporar funciones de costo no cuadráticas, restricciones de capacidad y datos reales de consumo energético.
+
+% =========================================================================
+% 11. REFERENCIAS
+% =========================================================================
+\section*{Referencias}
+
+{\small
+\begin{enumerate}[label={[\arabic*]}, leftmargin=2.2em, itemsep=2pt]
+    \item Stewart, J. \textit{Cálculo de varias variables: trascendentes tempranas}. 8.ª ed. México: Cengage Learning, 2018.
+
+    \item Burden, R. L., Faires, J. D. \textit{Numerical analysis}. 9th ed. Boston: Brooks/Cole, 2011.
+
+    \item Nocedal, J., Wright, S. J. \textit{Numerical optimization}. 2nd ed. New York: Springer, 2006.
+
+    \item Harris, C. R., Millman, K. J., van der Walt, S. J., et al. Array programming with NumPy. \textit{Nature}. 2020, 585, 357--362. doi: 10.1038/s41586-020-2649-2
+
+    \item Hunter, J. D. Matplotlib: A 2D graphics environment. \textit{Computing in Science \& Engineering}. 2007, 9(3), 90--95. doi: 10.1109/MCSE.2007.55
+
+    \item Beloglazov, A., Abawajy, J., Buyya, R. Energy-aware resource allocation heuristics for efficient management of data centers for cloud computing. \textit{Future Generation Computer Systems}. 2012, 28(5), 755--768. doi: 10.1016/j.future.2011.04.017
+
+    \item Equipo Green Cloud. \textit{Green Cloud: optimización de costo y huella de carbono} [código fuente]. GitHub, 2026. \url{https://github.com/253418-m/green-cloud}
+\end{enumerate}}
+
+% =========================================================================
+% 12. SEMBLANZA DE CADA AUTOR (COMPLETAR; 100 A 150 PALABRAS CADA UNO)
+% =========================================================================
+\ifsemblanzas
+
+\section*{Acerca de los autores}
+
+% Orden: 1 Miguel (motor), 2 Alexander (graficas), 3 Alessandra (interfaz),
+% 4 Aiko (analitico y reporte). Las fotografias se insertan solas al guardar
+% autor1.jpg ... autor4.jpg en latex/figuras/, en ese mismo orden.
+
+\noindent
+\begin{tabular}{@{}m{2.0cm} m{13.4cm}@{}}
+\fotoGC{autor1.jpg} &
+{\small \textbf{Miguel Ángel Ramírez Molina.} Estudiante de Ingeniería en Tecnologías de la Información e Innovación Digital en la Universidad Politécnica de Chiapas, donde cursa el cuarto cuatrimestre de la carrera. En el proyecto Green Cloud desarrolló el módulo matemático \texttt{calculo\_vectorial.py}, en el que implementó desde cero el cálculo de derivadas parciales mediante diferencias finitas centradas, la construcción del vector gradiente, la derivada direccional y el algoritmo de descenso del gradiente con sus criterios de paro. Estuvo a cargo también de la comprobación computacional del teorema de acotación y del manejo de excepciones ante entradas situadas fuera del dominio de operación. Sus intereses académicos comprenden el análisis numérico, la optimización matemática y la programación aplicada a problemas de ingeniería.} \\
+\end{tabular}
+
+\vspace{3pt}
+
+\noindent
+\begin{tabular}{@{}m{2.0cm} m{13.4cm}@{}}
+\fotoGC{autor2.jpg} &
+{\small \textbf{Alexander Arroyo Ruiz.} Estudiante de Ingeniería en Tecnologías de la Información e Innovación Digital en la Universidad Politécnica de Chiapas, donde cursa el cuarto cuatrimestre de la carrera. En el proyecto Green Cloud estuvo a cargo del módulo de visualización \texttt{graficas.py}, con el que se generaron la superficie tridimensional del costo con la trayectoria de optimización, el mapa de curvas de nivel con el campo vectorial del gradiente y la comparación de convergencia entre tasas de aprendizaje. Implementó además la exportación automática de las figuras a 300 dpi y la validación de las mallas e historiales recibidos del motor matemático. Sus intereses académicos se dirigen a la visualización de datos científicos y al desarrollo de aplicaciones en Python.} \\
+\end{tabular}
+
+\vspace{3pt}
+
+\noindent
+\begin{tabular}{@{}m{2.0cm} m{13.4cm}@{}}
+\fotoGC{autor3.jpg} &
+{\small \textbf{Alessandra De Los Santos Beltrán.} Estudiante de Ingeniería en Tecnologías de la Información e Innovación Digital en la Universidad Politécnica de Chiapas, donde cursa el cuarto cuatrimestre de la carrera. En el proyecto Green Cloud desarrolló la interfaz de escritorio \texttt{interfaz.py} y el punto de entrada \texttt{main.py}, además del módulo de orquestación \texttt{simulacion.py} que comunica la interfaz con el motor matemático y con el módulo de gráficas. Implementó la validación de los parámetros capturados por el usuario, el manejo de errores durante la ejecución y la exportación de las figuras desde la aplicación. Sus intereses académicos se dirigen al desarrollo de software, la arquitectura modular de aplicaciones y la experiencia de usuario.} \\
+\end{tabular}
+
+\vspace{3pt}
+
+\noindent
+\begin{tabular}{@{}m{2.0cm} m{13.4cm}@{}}
+\fotoGC{autor4.jpg} &
+{\small \textbf{Aíko Yamileth Del Valle Gutiérrez.} Estudiante de Ingeniería en Tecnologías de la Información e Innovación Digital en la Universidad Politécnica de Chiapas, donde cursa el cuarto cuatrimestre de la carrera. En el proyecto Green Cloud se encargó del desarrollo analítico y de la redacción del artículo técnico en \LaTeX{}, lo que comprendió el planteamiento de la función de costo ponderada, la obtención manual del vector gradiente y de la derivada direccional, y la verificación de las primeras iteraciones del descenso frente a los valores entregados por el simulador. Coordinó asimismo la integración final de los módulos y la corrección de los errores detectados durante las pruebas. Sus intereses académicos se orientan hacia el cómputo científico, la documentación técnica y la aplicación de métodos numéricos al desarrollo de software.} \\
+\end{tabular}
+
+\fi
+
+\end{document}
