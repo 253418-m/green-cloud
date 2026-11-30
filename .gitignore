@@ -11,3 +11,13 @@ venv/
 *.fls
 *.fdb_latexmk
 *.synctex.gz
+
+# Auxiliares de LaTeX
+*.aux
+*.log
+*.out
+*.synctex.gz
+*.fls
+*.fdb_latexmk
+*.toc
+docs/
