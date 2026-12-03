@@ -211,6 +211,8 @@ def graficar_curvas_nivel(
     titulo: str = "Curvas de Nivel y Campo Gradiente",
     figsize: tuple[float, float] = (6.0, 3.6),
     dpi: int = 85,
+    *,
+    h: float = _PASO_GRADIENTE,
 ) -> Figure:
     """Dibuja curvas de nivel, gradiente, trayectoria y direcciones locales."""
     if not callable(funcion_costo):
@@ -225,7 +227,7 @@ def graficar_curvas_nivel(
             for columna in range(malla_x.shape[1]):
                 gradiente = gradiente_numerico(
                     funcion_costo, float(malla_x[fila, columna]),
-                    float(malla_y[fila, columna]), _PASO_GRADIENTE,
+                    float(malla_y[fila, columna]), h,
                 )
                 gradientes_x[fila, columna], gradientes_y[fila, columna] = gradiente
     except (TypeError, ValueError, ArithmeticError, OverflowError) as exc:
@@ -242,7 +244,7 @@ def graficar_curvas_nivel(
     if punto_inicial is not None:
         try:
             gradiente_inicial = gradiente_numerico(
-                funcion_costo, *punto_inicial, _PASO_GRADIENTE
+                funcion_costo, *punto_inicial, h
             )
         except (TypeError, ValueError, ArithmeticError, OverflowError) as exc:
             raise ValueError("No se pudo calcular el gradiente en p0") from exc
@@ -369,6 +371,7 @@ def generar_todas_las_figuras(
     label_alpha2: str = "alpha=0.5",
     figsize: tuple[float, float] = (6.0, 3.6),
     dpi: int = 85,
+    h: float = _PASO_GRADIENTE,
 ) -> dict[str, Figure]:
     """Genera las tres figuras con las claves requeridas por la interfaz."""
     return {
@@ -376,7 +379,7 @@ def generar_todas_las_figuras(
             funcion_costo, historial_a1, p0, figsize=figsize, dpi=dpi
         ),
         "curvas": graficar_curvas_nivel(
-            funcion_costo, historial_a1, p0, vector_v, figsize=figsize, dpi=dpi
+            funcion_costo, historial_a1, p0, vector_v, figsize=figsize, dpi=dpi, h=h
         ),
         "convergencia": graficar_convergencia(
             historial_a1, historial_a2, label_alpha1, label_alpha2,
