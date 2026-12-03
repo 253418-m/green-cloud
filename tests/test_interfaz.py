@@ -1,7 +1,10 @@
 """Validaciones de la GUI que funcionan también sin pantalla."""
 
 import importlib
+import os
+import tempfile
 import unittest
+from pathlib import Path
 from unittest.mock import patch
 
 from interfaz import Parametros, textos_predeterminados, validar_parametros
@@ -227,11 +230,15 @@ class TestVentanaSiHayPantalla(unittest.TestCase):
 
             with patch("graficas.exportar_todas_figuras", side_effect=guardar_tamanos) as exportar:
                 app.exportar()
-                exportar.assert_called_once_with(app.figuras, "latex/figuras", dpi=300)
+                destino = Path(__file__).resolve().parents[1] / "latex" / "figuras"
+                exportar.assert_called_once_with(app.figuras, destino, dpi=300)
             self.assertEqual(tamanos_exportados, [(6.0, 3.6)] * 3)
             self.assertEqual(tuple(figura.get_size_inches()), tamano_pantalla)
             self.assertIn("300 dpi", app.estado.get())
 
+            # La rueda se dirige por coordenadas de pantalla. Mantener la ventana
+            # al frente evita que otra aplicación intercepte el punto de prueba.
+            raiz.attributes("-topmost", True)
             tamanos = ["1360x980", "1050x720"]
             if raiz.tk.call("tk", "windowingsystem") == "win32":
                 tamanos.append("zoomed")
@@ -240,7 +247,7 @@ class TestVentanaSiHayPantalla(unittest.TestCase):
                     if tamano == "zoomed":
                         raiz.state(tamano)
                     else:
-                        raiz.geometry(tamano)
+                        raiz.geometry(f"{tamano}+0+0")
                     raiz.update()
                     self._comprobar_visibilidad(app)
 
@@ -321,3 +328,76 @@ class TestVentanaSiHayPantalla(unittest.TestCase):
                     self.assertAlmostEqual(eje.bbox.width, eje.bbox.height, delta=1)
                 elif clave == "convergencia":
                     self.assertGreater(eje.bbox.width, eje.bbox.height)
+
+
+class TestVentanaRegresiones(unittest.TestCase):
+    def setUp(self) -> None:
+        try:
+            import tkinter as tk
+        except ImportError as error:
+            self.skipTest(f"Tkinter no disponible: {error}")
+        try:
+            raiz = tk.Tk()
+        except tk.TclError as error:
+            self.skipTest(f"Entorno gráfico no disponible: {error}")
+
+        from interfaz import InterfazGreenCloud, ejecutar_simulacion_real
+
+        raiz.withdraw()
+        self.app = InterfazGreenCloud(raiz, ejecutor=ejecutar_simulacion_real)
+        self.addCleanup(self.app.cerrar)
+        self.addCleanup(raiz.update_idletasks)
+
+    def test_presentacion_de_convergencia_y_paros_sin_minimo(self) -> None:
+        app = self.app
+        app.ejecutar()
+        self.assertEqual(app.etiquetas_finales["punto_minimo"].cget("text"), "Punto mínimo estimado")
+        self.assertEqual(app.etiquetas_finales["costo_minimo"].cget("text"), "Costo mínimo estimado")
+        for campo, valor, motivo, punto, costo in (
+            ("max_iteraciones", "1", "max_iteraciones", "(65.2, 50.8)", "2922.86"),
+            ("alpha_1", "0.9", "fuera_dominio", "(80, 70)", "5400"),
+        ):
+            with self.subTest(motivo=motivo):
+                app.raiz.update_idletasks()
+                app.restablecer()
+                app.variables[campo].set(valor)
+                app.ejecutar()
+                self.assertEqual(app.etiquetas_finales["punto_minimo"].cget("text"), "Punto final calculado")
+                self.assertEqual(app.etiquetas_finales["costo_minimo"].cget("text"), "Costo en el punto final")
+                self.assertEqual(app.valores_resultado["punto_minimo"].get(), punto)
+                self.assertAlmostEqual(float(app.valores_resultado["costo_minimo"].get()), float(costo), places=2)
+                self.assertEqual(app.valores_resultado["motivo_terminacion"].get(), motivo)
+                self.assertIn(f"Convergencia no alcanzada ({motivo})", app.estado.get())
+
+    def test_exporta_al_destino_informado_desde_dos_directorios(self) -> None:
+        self.app.ejecutar()
+        directorio_original = Path.cwd()
+        with tempfile.TemporaryDirectory() as temporal:
+            proyecto = Path(temporal) / "proyecto"
+            proyecto.mkdir()
+            destino = proyecto / "latex" / "figuras"
+            with patch("interfaz.__file__", str(proyecto / "interfaz.py")):
+                try:
+                    for nombre in ("uno", "dos"):
+                        otro_directorio = Path(temporal) / nombre
+                        otro_directorio.mkdir()
+                        os.chdir(otro_directorio)
+                        self.app.exportar()
+                        self.assertEqual(self.app.estado.get(), f"Gráficas exportadas a {destino} (300 dpi).")
+                        self.assertFalse((otro_directorio / "latex").exists())
+                        for archivo in self.app.NOMBRES_EXPORTACION.values():
+                            ruta = destino / archivo
+                            self.assertEqual(ruta.read_bytes()[:8], b"\x89PNG\r\n\x1a\n")
+                            ruta.unlink()
+                finally:
+                    os.chdir(directorio_original)
+
+    def test_error_de_escritura_no_informa_exito(self) -> None:
+        self.app.ejecutar()
+        with (
+            patch("graficas.exportar_todas_figuras", side_effect=PermissionError("sin acceso")),
+            patch("tkinter.messagebox.showerror") as mostrar_error,
+        ):
+            self.app.exportar()
+        self.assertIn("Error al exportar gráficas: sin acceso", self.app.estado.get())
+        mostrar_error.assert_called_once()

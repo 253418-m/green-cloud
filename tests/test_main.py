@@ -83,6 +83,7 @@ class TestEstructuraMain(unittest.TestCase):
                 "vector_v": (3.0, 4.0),
                 "label_alpha1": "alpha=0.2",
                 "label_alpha2": "alpha=0.5",
+                "h": 0.001,
             },
         )
 
@@ -104,3 +105,53 @@ class TestEstructuraMain(unittest.TestCase):
         finally:
             for figura in resultado.figuras.values():
                 plt.close(figura)
+
+
+    def test_cli_etiqueta_el_resultado_segun_el_motivo_de_terminacion(self) -> None:
+        from main import main
+
+        for parametros, motivo, iteraciones, punto, costo in (
+            (Parametros(), "convergencia", 85, (16.4102573, 17.9487177), 548.717948718),
+            (Parametros(max_iteraciones=1), "max_iteraciones", 1, (65.2, 50.8), 2922.864),
+            (Parametros(alpha_1=0.9), "fuera_dominio", 0, (80, 70), 5400),
+        ):
+            with self.subTest(motivo=motivo):
+                salida = io.StringIO()
+                with (
+                    patch("interfaz.Parametros", return_value=parametros),
+                    patch("graficas.exportar_todas_figuras", return_value={}),
+                    redirect_stdout(salida),
+                ):
+                    self.assertEqual(main([]), 0)
+                datos = dict(linea.split(": ", 1) for linea in salida.getvalue().splitlines()
+                             if ": " in linea)
+                convergio = motivo == "convergencia"
+                etiqueta_punto = "Punto mínimo estimado" if convergio else "Punto final calculado"
+                etiqueta_costo = "Costo mínimo estimado" if convergio else "Costo en el punto final"
+                x, y = map(float, datos[etiqueta_punto].strip("()").split(","))
+                self.assertAlmostEqual(x, punto[0], places=6)
+                self.assertAlmostEqual(y, punto[1], places=6)
+                self.assertAlmostEqual(float(datos[etiqueta_costo]), costo, places=6)
+                self.assertEqual(datos["iteraciones"], str(iteraciones))
+                self.assertEqual(datos["motivo_terminacion"], motivo)
+                self.assertEqual("Convergencia no alcanzada" in salida.getvalue(), not convergio)
+                self.assertEqual("mínimo estimado" in salida.getvalue(), convergio)
+
+    def test_paso_del_ejecutor_llega_al_campo_y_a_la_tangente(self) -> None:
+        import matplotlib.pyplot as plt
+
+        from calculo_vectorial import gradiente_numerico
+        from main import ejecutar_simulacion
+
+        for h in (0.001, 0.01, 0.1):
+            with self.subTest(h=h), patch("graficas.gradiente_numerico", wraps=gradiente_numerico) as gradiente:
+                resultado = ejecutar_simulacion(Parametros(h=h))
+                try:
+                    llamadas = [llamada.args for llamada in gradiente.call_args_list]
+                    self.assertGreater(len(llamadas), 1)
+                    self.assertEqual({args[3] for args in llamadas}, {h})
+                    self.assertIn((0.0, 0.0), [args[1:3] for args in llamadas])
+                    self.assertEqual(llamadas[-1][1:3], (80.0, 70.0))
+                finally:
+                    for figura in resultado.figuras.values():
+                        plt.close(figura)

@@ -138,12 +138,27 @@ def ejecutar_simulacion_real(params: Parametros) -> ResultadoSimulacion:
         vector_v=vector_v,
         label_alpha1=f"alpha={params.alpha_1}",
         label_alpha2=f"alpha={params.alpha_2}",
+        h=params.h,
     )
     return ResultadoSimulacion(resultados=resultados, figuras=figuras)
 
 
 ResultadoEjecutor = Callable[[Parametros], ResultadoSimulacion]
 Exportador = Callable[["Figure", Path], Path]
+
+
+def etiquetas_resultado_final(motivo: object) -> dict[str, str]:
+    """Traduce las claves históricas a etiquetas según el motivo de paro."""
+    if motivo == "convergencia":
+        # El objetivo cuadrático es estrictamente convexo para beta >= 0.
+        return {
+            "punto_minimo": "Punto mínimo estimado",
+            "costo_minimo": "Costo mínimo estimado",
+        }
+    return {
+        "punto_minimo": "Punto final calculado",
+        "costo_minimo": "Costo en el punto final",
+    }
 
 
 def _formatear_resultado(dato: object) -> str:
@@ -182,8 +197,8 @@ class InterfazGreenCloud:
         ("vector_unitario", "Vector unitario"),
         ("derivada_direccional", "Derivada direccional"),
         ("estado_critico", "Estado crítico"),
-        ("punto_minimo", "Punto mínimo encontrado"),
-        ("costo_minimo", "Costo mínimo"),
+        ("punto_minimo", "Punto final calculado"),
+        ("costo_minimo", "Costo en el punto final"),
         ("iteraciones", "Iteraciones ejecutadas"),
         ("motivo_terminacion", "Motivo de terminación"),
     )
@@ -208,6 +223,7 @@ class InterfazGreenCloud:
         self.exportador = exportador
         self.variables = {nombre: tk.StringVar(raiz, value=valor)
                           for nombre, valor in textos_predeterminados().items()}
+        self.etiquetas_finales = {}
         self.valores_resultado: dict[str, tk.StringVar] = {}
         self.metricas: dict[str, tk.StringVar] = {}
         self.marcos_figura: dict[str, ttk.Frame] = {}
@@ -450,6 +466,8 @@ class InterfazGreenCloud:
             celda = ttk.Frame(resultados, style="Principal.TFrame")
             celdas.append(celda)
             nombre = ttk.Label(celda, text=etiqueta, style="ResultadoNombre.TLabel")
+            if clave in ("punto_minimo", "costo_minimo"):
+                self.etiquetas_finales[clave] = nombre
             nombre.pack(fill="x")
             variable = tk.StringVar(self.raiz, value="—")
             self.valores_resultado[clave] = variable
@@ -595,10 +613,18 @@ class InterfazGreenCloud:
 
             messagebox.showerror("Error de simulación", str(error), parent=self.raiz)
             return
-        self.estado.set("Simulación finalizada.")
+        motivo = resultado.resultados.get("motivo_terminacion")
+        if motivo is not None and motivo != "convergencia":
+            self.estado.set(f"Convergencia no alcanzada ({motivo}).")
+        else:
+            self.estado.set("Simulación finalizada.")
 
     def mostrar_resultados(self, resultados: Mapping[str, object]) -> None:
         """Muestra únicamente datos recibidos de una ejecución real."""
+        for clave, etiqueta in etiquetas_resultado_final(
+            resultados.get("motivo_terminacion")
+        ).items():
+            self.etiquetas_finales[clave].configure(text=etiqueta)
         for clave, variable in self.valores_resultado.items():
             variable.set(_formatear_resultado(resultados.get(clave)))
         for clave in ("costo_minimo", "iteraciones"):
@@ -710,13 +736,14 @@ class InterfazGreenCloud:
             if self.exportador is None:
                 from graficas import exportar_todas_figuras
 
-                exportar_todas_figuras(self.figuras, "latex/figuras", dpi=300)
+                exportar_todas_figuras(self.figuras, destino, dpi=300)
             else:
                 faltantes = self.NOMBRES_EXPORTACION.keys() - self.figuras.keys()
                 if faltantes:
                     raise ValueError(
                         f"Faltan gráficas requeridas: {', '.join(sorted(faltantes))}"
                     )
+                destino.mkdir(parents=True, exist_ok=True)
                 for clave, nombre in self.NOMBRES_EXPORTACION.items():
                     self.exportador(self.figuras[clave], destino / nombre)
         except Exception as error:

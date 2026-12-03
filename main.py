@@ -31,15 +31,19 @@ def main(argv: list[str] | None = None) -> int:
         return iniciar_interfaz(ejecutor=ejecutar_simulacion_real)
 
     from graficas import exportar_todas_figuras
-    from interfaz import Parametros, ejecutar_simulacion_real
+    from interfaz import Parametros, ejecutar_simulacion_real, etiquetas_resultado_final
 
     resultado = ejecutar_simulacion_real(Parametros())
     print("Green Cloud: resultados de la simulación")
+    motivo = resultado.resultados["motivo_terminacion"]
+    etiquetas = etiquetas_resultado_final(motivo)
     for clave, valor in resultado.resultados.items():
-        print(f"{clave}: {valor}")
+        print(f"{etiquetas.get(clave, clave)}: {valor}")
+    if motivo != "convergencia":
+        print("Convergencia no alcanzada.")
     rutas = exportar_todas_figuras(resultado.figuras, "latex/figuras", dpi=300)
     for ruta in rutas.values():
-        print(f"Gráfica exportada: {ruta}")
+        print(f"Gráfica exportada: {ruta.resolve()}")
 
     from matplotlib import pyplot as plt
 

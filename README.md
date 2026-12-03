@@ -30,7 +30,9 @@ $$\nabla f=(\partial f/\partial x,\partial f/\partial y),\quad
 D_{\mathbf u}f=\nabla f\cdot\mathbf u,\quad
 \mathbf u=\frac{\mathbf v}{\lVert\mathbf v\rVert}$$
 
-El gradiente apunta hacia el mayor incremento local y su norma mide su intensidad; la derivada direccional mide el cambio local en la dirección elegida. Para una dirección unitaria, $-\lVert\nabla f\rVert\leq D_{\mathbf u}f\leq\lVert\nabla f\rVert$. La dirección tangente se obtiene normalizando $(-f_y,f_x)$ para un gradiente no nulo. El descenso utiliza el gradiente numérico:
+El gradiente apunta hacia el mayor incremento local y su norma mide su intensidad. La derivada direccional mide el cambio local en la dirección elegida. Para una dirección unitaria, $-\lVert\nabla f\rVert\leq D_{\mathbf u}f\leq\lVert\nabla f\rVert$. La dirección tangente se obtiene normalizando $(-f_y,f_x)$ para un gradiente no nulo. Su derivada direccional es cero en el punto de tangencia, por lo que el cambio de primer orden es nulo. Un paso rectilíneo finito puede cambiar el costo. Al seguir la curva de nivel, el costo se mantiene constante.
+
+El descenso utiliza el gradiente numérico:
 
 $$\mathbf p_{k+1}=\mathbf p_k-\alpha\nabla C_\beta(\mathbf p_k)$$
 
@@ -73,7 +75,9 @@ python main.py --gui
 python main.py --help
 ```
 
-En Linux y macOS, crea y activa el entorno con `python3 -m venv .venv` y `source .venv/bin/activate`; después utiliza los comandos `python` anteriores. La creación del entorno y la instalación desde cero no se verificaron durante esta auditoría; se utilizó el entorno existente. La CLI ejecuta los valores predeterminados, imprime los resultados y exporta PNG a `latex/figuras`, ruta relativa al directorio de trabajo. Ejecuta el comando desde la raíz. La exportación sobrescribe archivos con los mismos nombres. La opción `--gui` abre la interfaz configurable; también se puede iniciar con `python interfaz.py`. La GUI valida las entradas, muestra errores y permite ejecutar, restablecer, exportar y salir. `--help` muestra las opciones y termina sin simular.
+En Linux y macOS, crea y activa el entorno con `python3 -m venv .venv` y `source .venv/bin/activate`; después utiliza los comandos `python` anteriores. La creación del entorno y la instalación desde cero no se verificaron durante esta auditoría; se utilizó el entorno existente.
+
+Ejecuta los comandos desde la raíz del proyecto. La CLI usa los parámetros predeterminados e imprime los resultados. Consulta las rutas de exportación en la sección de gráficas. La opción `--gui` abre la interfaz configurable; también se puede iniciar con `python interfaz.py`. La GUI valida las entradas, muestra errores y permite ejecutar, restablecer, exportar y salir. `--help` muestra las opciones y termina sin simular.
 
 ## Parámetros
 
@@ -84,14 +88,16 @@ Todos los números deben ser finitos. La CLI emplea estos valores predeterminado
 | `x0` | CPU inicial (%) | 80 | [0, 100] |
 | `y0` | Ancho de banda inicial (%) | 70 | [0, 100] |
 | `vx`, `vy` | Componentes de la dirección | 3, 4 | Vector no nulo |
-| `h` | Paso de diferencias finitas | 0.001 | Positivo y compatible con el dominio y la precisión |
+| `h` | Paso de diferencias finitas para el cálculo, el campo de gradientes y la tangente | 0.001 | Positivo y compatible con el dominio y la precisión |
 | `alpha_1`, `alpha_2` | Tasas de aprendizaje | 0.2, 0.5 | Positivas |
 | `beta` | Ponderación ambiental | 1 | No negativa |
 | `tolerancia` | Umbral de norma del gradiente | 0.000001 | Positiva |
 | `max_iteraciones` | Máximo de actualizaciones | 1000 | Entero positivo |
 | `umbral_critico` | Umbral de alerta CPU o red (%) | 75 | [0, 100] |
 
-La alerta es crítica cuando alguna utilización inicial supera estrictamente el umbral y no modifica el descenso. `beta` cambia el objetivo y las gráficas; el vector de dirección afecta la derivada direccional y su flecha; `h` afecta las derivadas y el descenso, mientras que el campo dibujado usa un paso fijo de 0.001. Las tasas, tolerancia y máximo determinan los historiales. El punto final y las métricas corresponden a `alpha_1`; la gráfica compara ambos historiales. Aunque la aplicación los llama «mínimo», son el último punto y costo registrados: si el descenso no converge no se garantiza que sean un mínimo.
+La alerta es crítica cuando alguna utilización inicial supera estrictamente el umbral. El umbral solo afecta la alerta. La ponderación `beta` cambia el objetivo y las gráficas. El vector de dirección afecta la derivada direccional y su flecha. El mismo `h` se utiliza en el cálculo numérico, el descenso, el campo de gradientes y la tangente. Las tasas, la tolerancia y el máximo de iteraciones determinan los historiales.
+
+El punto final y las métricas de optimización corresponden a `alpha_1`. La gráfica de convergencia compara ambos historiales. La CLI y la GUI muestran «Punto mínimo estimado» y «Costo mínimo estimado» si el descenso converge. En los demás casos muestran «Punto final calculado», «Costo en el punto final» y «Convergencia no alcanzada», además de las iteraciones y el motivo de terminación.
 
 ## Ejemplo con valores predeterminados
 
@@ -119,7 +125,7 @@ La reducción es $(C_{inicial}-C_{final})/C_{inicial}\times100$. Para $\beta=1$,
 - **[Curvas de nivel y campo gradiente](latex/figuras/curvas_nivel.png)**: el color y las curvas representan el objetivo sobre CPU y red. Incluye trayectoria negra, inicio rojo, gradientes blancos, tangente naranja y dirección unitaria cian; los ejes mantienen escala 1:1 entre 0 y 100.
 - **[Convergencia](latex/figuras/convergencia.png)** compara el objetivo frente a la iteración para ambas tasas y marca sus motivos de terminación.
 
-La CLI exporta automáticamente y la GUI ofrece un botón de exportación a 300 dpi. Ambas usan una ruta relativa al directorio de trabajo. La GUI informa una ruta basada en la ubicación del programa, que puede diferir del destino real si se inicia desde otro directorio. Los nombres son `superficie_3d.png`, `curvas_nivel.png` y `convergencia.png`. Consulta [README_GRAFICAS.md](README_GRAFICAS.md) para detalles de visualización.
+La CLI exporta automáticamente a `latex/figuras` respecto al directorio de trabajo e informa la ruta absoluta de cada archivo. La GUI guarda en `latex/figuras` dentro del proyecto e informa esa ruta absoluta, aunque se inicie desde otra carpeta. Ambas exportan a 300 dpi y pueden sobrescribir los PNG enlazados arriba. Consulta [README_GRAFICAS.md](README_GRAFICAS.md) para más detalles sobre la visualización.
 
 ## Pruebas
 
@@ -129,7 +135,7 @@ Desde la raíz:
 python -m unittest discover -s tests -v
 ```
 
-La ejecución local en PowerShell de Windows confirmó 75 pruebas exitosas, 0 fallidas y 0 omitidas. Las pruebas gráficas pueden omitirse cuando Tkinter o una pantalla no están disponibles.
+La ejecución local en PowerShell de Windows confirmó 80 pruebas exitosas, 0 fallidas y 0 omitidas. Las pruebas gráficas pueden omitirse cuando Tkinter o una pantalla no están disponibles.
 
 ## Alcance y limitaciones
 
@@ -137,9 +143,7 @@ Las funciones representan un ejemplo académico sin mediciones reales de infraes
 
 ## Reporte técnico
 
-Consulta el [reporte final en PDF](latex/reporte_final.pdf), su [fuente LaTeX](latex/reporte_final.tex) y las [referencias BibTeX](latex/referencias.bib). El documento incluye las figuras enlazadas arriba y una bibliografía manual; BibTeX conserva las mismas fuentes. Para compilarlo se requiere una distribución LaTeX con los paquetes declarados: desde `latex/`, ejecuta `pdflatex reporte_final.tex` dos veces. La compilación no se verificó en esta auditoría.
-
-Una semblanza opcional del informe menciona `simulacion.py`, archivo que no existe en esta versión: la orquestación está en `interfaz.py`.
+La [fuente LaTeX](latex/reporte_final.tex) incorpora las correcciones sobre la orquestación en `interfaz.py` y la interpretación local de la tangente. El [PDF disponible](latex/reporte_final.pdf) corresponde a la compilación anterior. Para regenerarlo, ejecuta `pdflatex -halt-on-error reporte_final.tex` dos veces desde `latex/`, con las figuras en `figuras/` y los paquetes declarados en la fuente.
 
 ## Integrantes
 
@@ -147,4 +151,4 @@ Según el reporte: Miguel Ángel Ramírez Molina, Alexander Arroyo Ruiz, Alessan
 
 ## Referencias
 
-Las referencias completas están en el [reporte](latex/reporte_final.pdf) y en [referencias.bib](latex/referencias.bib).
+El reporte incluye una bibliografía manual. [referencias.bib](latex/referencias.bib) conserva las mismas fuentes en formato BibTeX.
