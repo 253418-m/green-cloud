@@ -30,7 +30,7 @@ $$\nabla f=(\partial f/\partial x,\partial f/\partial y),\quad
 D_{\mathbf u}f=\nabla f\cdot\mathbf u,\quad
 \mathbf u=\frac{\mathbf v}{\lVert\mathbf v\rVert}$$
 
-Para una dirección unitaria, $-\lVert\nabla f\rVert\leq D_{\mathbf u}f\leq\lVert\nabla f\rVert$. La dirección tangente se obtiene normalizando $(-f_y,f_x)$ para un gradiente no nulo. El descenso utiliza el gradiente numérico:
+Para una dirección unitaria, $-\lVert\nabla f\rVert\leq D_{\mathbf u}f\leq\lVert\nabla f\rVert$. La dirección tangente se obtiene normalizando $(-f_y,f_x)$ para un gradiente no nulo. Su derivada direccional es cero: el cambio instantáneo de primer orden es nulo. Un paso recto finito puede cambiar el costo. Seguir la curva de nivel lo mantiene constante. El descenso utiliza el gradiente numérico:
 
 $$\mathbf p_{k+1}=\mathbf p_k-\alpha\nabla C_\beta(\mathbf p_k)$$
 
@@ -81,14 +81,14 @@ Todos los números deben ser finitos. La CLI emplea estos valores predeterminado
 | `x0` | CPU inicial (%) | 80 | [0, 100] |
 | `y0` | Ancho de banda inicial (%) | 70 | [0, 100] |
 | `vx`, `vy` | Componentes de la dirección | 3, 4 | Vector no nulo |
-| `h` | Paso de diferencias finitas | 0.001 | Positivo y compatible con el dominio y la precisión |
+| `h` | Paso de diferencias finitas para el cálculo, el campo de gradientes y la tangente | 0.001 | Positivo y compatible con el dominio y la precisión |
 | `alpha_1`, `alpha_2` | Tasas de aprendizaje | 0.2, 0.5 | Positivas |
 | `beta` | Ponderación ambiental | 1 | No negativa |
 | `tolerancia` | Umbral de norma del gradiente | 0.000001 | Positiva |
 | `max_iteraciones` | Máximo de actualizaciones | 1000 | Entero positivo |
 | `umbral_critico` | Umbral de alerta CPU o red (%) | 75 | [0, 100] |
 
-La alerta es crítica cuando alguna utilización inicial supera el umbral. El punto final y las métricas de optimización corresponden a `alpha_1`; la gráfica compara ambos historiales.
+La alerta es crítica cuando alguna utilización inicial supera el umbral. El punto final y las métricas de optimización corresponden a `alpha_1`; la gráfica compara ambos historiales. La CLI y la GUI muestran «Punto mínimo estimado» y «Costo mínimo estimado» si el descenso converge. En los demás casos muestran «Punto final calculado», «Costo en el punto final» y «Convergencia no alcanzada», además de las iteraciones y el motivo de terminación.
 
 ## Ejemplo con valores predeterminados
 
@@ -115,7 +115,7 @@ La reducción es $(C_{inicial}-C_{final})/C_{inicial}\times100$. Los resultados 
 - **Curvas de nivel y campo gradiente** incluye trayectoria, punto inicial, tangente y dirección unitaria. Sus ejes mantienen escala 1:1 entre 0 y 100.
 - **Convergencia** compara el costo de ambos historiales y sus motivos de terminación.
 
-La CLI exporta automáticamente y la GUI ofrece un botón de exportación a 300 dpi. Los nombres son `superficie_3d.png`, `curvas_nivel.png` y `convergencia.png`. Consulta [README_GRAFICAS.md](README_GRAFICAS.md) para detalles de visualización.
+La CLI exporta automáticamente a `latex/figuras` respecto al directorio de trabajo e informa las rutas de los archivos. El botón de la GUI exporta al directorio `latex/figuras` del proyecto e informa su ruta absoluta, incluso si la aplicación arrancó desde otro directorio. Ambas exportan a 300 dpi y pueden sobrescribir los PNG existentes. Los nombres son `superficie_3d.png`, `curvas_nivel.png` y `convergencia.png`. Consulta [README_GRAFICAS.md](README_GRAFICAS.md) para detalles de visualización.
 
 ## Pruebas
 
@@ -125,7 +125,7 @@ Desde la raíz:
 py -m unittest discover -s tests -v
 ```
 
-La ejecución local en PowerShell de Windows confirmó 75 pruebas exitosas, 0 fallidas y 0 omitidas. Las pruebas gráficas pueden omitirse cuando Tkinter o una pantalla no están disponibles.
+La ejecución local en PowerShell de Windows confirmó 80 pruebas exitosas, 0 fallidas y 0 omitidas. Las pruebas gráficas pueden omitirse cuando Tkinter o una pantalla no están disponibles.
 
 ## Alcance y limitaciones
 
@@ -133,4 +133,4 @@ Las funciones representan un ejemplo académico sin mediciones reales de infraes
 
 ## Reporte técnico
 
-El reporte técnico se elabora mediante la plantilla LaTeX oficial del docente y permanece a cargo de otro integrante del equipo.
+El [reporte en LaTeX](latex/reporte_final.tex) describe la orquestación en `interfaz.py` y la interpretación local de la tangente. El [PDF disponible](latex/reporte_final.pdf) corresponde a la compilación anterior. Para regenerarlo, ejecuta `pdflatex -halt-on-error reporte_final.tex` dos veces desde `latex/`, con las figuras en `figuras/`.

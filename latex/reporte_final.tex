@@ -140,7 +140,7 @@ Este trabajo corresponde al caso de estudio C del proyecto final de Cálculo Vec
 \begin{equation}
 D_{\mathbf{u}}f=\nabla f\cdot\mathbf{u}=\|\nabla f\|\cos\theta,
 \end{equation}
-donde $\theta$ es el ángulo entre $\nabla f$ y $\mathbf{u}$. De la desigualdad de Cauchy--Schwarz se sigue que $-\|\nabla f\|\le D_{\mathbf{u}}f\le\|\nabla f\|$. El máximo se alcanza con $\mathbf{u}=\nabla f/\|\nabla f\|$ (ascenso más rápido), el mínimo con $\mathbf{u}=-\nabla f/\|\nabla f\|$ (descenso más rápido) y $D_{\mathbf{u}}f=0$ cuando $\mathbf{u}\perp\nabla f$, es decir, a lo largo de las curvas de nivel [1].
+donde $\theta$ es el ángulo entre $\nabla f$ y $\mathbf{u}$. De la desigualdad de Cauchy--Schwarz se sigue que $-\|\nabla f\|\le D_{\mathbf{u}}f\le\|\nabla f\|$. El máximo se alcanza con $\mathbf{u}=\nabla f/\|\nabla f\|$ (ascenso más rápido), el mínimo con $\mathbf{u}=-\nabla f/\|\nabla f\|$ (descenso más rápido) y $D_{\mathbf{u}}f=0$ cuando $\mathbf{u}\perp\nabla f$, es decir, cuando la dirección es tangente a la curva de nivel en ese punto [1]. Esto implica que la variación instantánea de primer orden es nula. Un desplazamiento finito en línea recta puede abandonar la curva y cambiar el costo. El costo permanece constante al seguir la curva de nivel.
 
 \textbf{Diferencias finitas centradas.} La derivada parcial se aproxima mediante
 \begin{equation}
@@ -183,7 +183,7 @@ con $\|\nabla C(P_0)\|=\sqrt{14692}\approx121.2106$. Para $\mathbf{v}=(3,4)$ se 
 \begin{equation}
 D_{\mathbf{u}}C(P_0)=0.6(74)+0.8(96)=44.4+76.8=121.2.
 \end{equation}
-El ángulo entre $\mathbf{v}$ y $\nabla C$ es $\theta=\arccos(121.2/121.2106)\approx0.76^\circ$: la dirección de prueba es casi la de máximo crecimiento. La dirección de descenso más rápido es $-\nabla C/\|\nabla C\|\approx(-0.6105,\,-0.7920)$ con $D_{\mathbf{u}}C=-121.21$, y la dirección de costo constante es $\mathbf{t}=(-96,74)/\|\nabla C\|\approx(-0.7920,\,0.6105)$, para la cual $D_{\mathbf{t}}C=0$.
+El ángulo entre $\mathbf{v}$ y $\nabla C$ es $\theta=\arccos(121.2/121.2106)\approx0.76^\circ$: la dirección de prueba es casi la de máximo crecimiento. La dirección de descenso más rápido es $-\nabla C/\|\nabla C\|\approx(-0.6105,\,-0.7920)$ con $D_{\mathbf{u}}C=-121.21$, y la dirección tangente a la curva de nivel en $P_0$ es $\mathbf{t}=(-96,74)/\|\nabla C\|\approx(-0.7920,\,0.6105)$, para la cual $D_{\mathbf{t}}C=0$.
 
 \textbf{Primeras dos iteraciones manuales.} Con $\alpha=0.2$ y $\mathbf{p}_{k+1}=\mathbf{p}_k-\alpha\nabla C(\mathbf{p}_k)$:
 \begin{align}
@@ -271,7 +271,7 @@ $10^{-12}$ & 72.75957614183 & $1.68$              & $0.95$ \\
 \end{center}
 \vspace{6pt}
 
-\textbf{Validación del teorema.} Se generaron 10\,000 direcciones aleatorias en $P_0$. En todas se cumplió $-\|\nabla C\|\le D_{\mathbf{u}}C\le\|\nabla C\|$; los valores extremos observados fueron $-121.21046$ y $121.21054$, prácticamente iguales a $\pm\|\nabla C\|=\pm121.21056$. En la dirección tangente $\mathbf{t}$ se obtuvo $D_{\mathbf{t}}C\approx4\times10^{-15}\approx0$, confirmando que $\mathbf{t}$ es la dirección de costo constante.
+\textbf{Validación del teorema.} Se generaron 10\,000 direcciones aleatorias en $P_0$. En todas se cumplió $-\|\nabla C\|\le D_{\mathbf{u}}C\le\|\nabla C\|$; los valores extremos observados fueron $-121.21046$ y $121.21054$, prácticamente iguales a $\pm\|\nabla C\|=\pm121.21056$. En la dirección tangente $\mathbf{t}$ se obtuvo $D_{\mathbf{t}}C\approx4\times10^{-15}\approx0$, confirmando que la variación instantánea de primer orden en esa dirección es nula.
 
 \textbf{Trayectoria de optimización.} La Figura 1 muestra la superficie $z=C(x,y)$ con la trayectoria del descenso sobre el relieve, y la Figura 2 las curvas de nivel con el campo de gradiente (\texttt{quiver}), el vector de prueba $\mathbf{u}$ y los pasos del algoritmo. Geométricamente, cada paso es perpendicular a la curva de nivel que atraviesa, y los pasos se acortan al acercarse al mínimo porque $\|\nabla C\|\to0$.
 
@@ -303,7 +303,7 @@ $\boldsymbol{\alpha}$ & \textbf{Iteraciones} & \textbf{Punto final / costo final
 \end{center}
 \vspace{6pt}
 
-Ambas tasas convergentes coincidieron con el mínimo analítico $(640/39,\,700/39)$ y redujeron el costo de 5400 a 548.72, un 89.8\,\%. Las primeras iteraciones del programa coincidieron con el desarrollo manual: con $\alpha=0.2$ se obtuvo $\mathbf{p}_1=(65.2,\,50.8)$ y $\mathbf{p}_2=(54.128,\,38.336)$. Como ruta de reducción de carga, la dirección $-\nabla C$ ofrece la mayor disminución local de costo por unidad de desplazamiento ($\approx121.2$ unidades de costo por punto porcentual en $P_0$), mientras que la dirección $\mathbf{t}$ permite redistribuir recursos sin variar el costo.
+Ambas tasas convergentes coincidieron con el mínimo analítico $(640/39,\,700/39)$ y redujeron el costo de 5400 a 548.72, un 89.8\,\%. Las primeras iteraciones del programa coincidieron con el desarrollo manual: con $\alpha=0.2$ se obtuvo $\mathbf{p}_1=(65.2,\,50.8)$ y $\mathbf{p}_2=(54.128,\,38.336)$. Como ruta de reducción de carga, la dirección $-\nabla C$ ofrece la mayor disminución local de costo por unidad de desplazamiento ($\approx121.2$ unidades de costo por punto porcentual en $P_0$), mientras que en la dirección tangente $\mathbf{t}$ el cambio instantáneo de primer orden es nulo.
 
 % =========================================================================
 % 10. CONCLUSIONES
@@ -366,7 +366,7 @@ El análisis mostró que la tasa de aprendizaje y el paso $h$ determinan la efic
 \noindent
 \begin{tabular}{@{}m{2.0cm} m{13.4cm}@{}}
 \fotoGC{autor3.jpg} &
-{\small \textbf{Alessandra De Los Santos Beltrán.} Estudiante de Ingeniería en Tecnologías de la Información e Innovación Digital en la Universidad Politécnica de Chiapas, donde cursa el cuarto cuatrimestre de la carrera. En el proyecto Green Cloud desarrolló la interfaz de escritorio \texttt{interfaz.py} y el punto de entrada \texttt{main.py}, además del módulo de orquestación \texttt{simulacion.py} que comunica la interfaz con el motor matemático y con el módulo de gráficas. Implementó la validación de los parámetros capturados por el usuario, el manejo de errores durante la ejecución y la exportación de las figuras desde la aplicación. Sus intereses académicos se dirigen al desarrollo de software, la arquitectura modular de aplicaciones y la experiencia de usuario.} \\
+{\small \textbf{Alessandra De Los Santos Beltrán.} Estudiante de Ingeniería en Tecnologías de la Información e Innovación Digital en la Universidad Politécnica de Chiapas, donde cursa el cuarto cuatrimestre de la carrera. En el proyecto Green Cloud desarrolló la interfaz de escritorio \texttt{interfaz.py} y el punto de entrada \texttt{main.py}, incluida la orquestación que comunica la interfaz con el motor matemático y con el módulo de gráficas dentro de \texttt{interfaz.py}. Implementó la validación de los parámetros capturados por el usuario, el manejo de errores durante la ejecución y la exportación de las figuras desde la aplicación. Sus intereses académicos se dirigen al desarrollo de software, la arquitectura modular de aplicaciones y la experiencia de usuario.} \\
 \end{tabular}
 
 \vspace{3pt}
